@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RHCONTROL</title>
+<style>
+:root{--papel:#f5efe3;--cartao:#fffcf5;--tinta:#2a2823;--suave:#6d685c;--terra:#b4532f;--musgo:#5d7f62;--musgo-claro:#d9e7d6;--ocre:#c99a2e;--verm:#a8322d;--linha:#2a2823;--borda:#cfc6b2}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;background:var(--papel);color:var(--tinta);line-height:1.45}
+header{background:var(--tinta);color:var(--papel);padding:12px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header .marca{font-family:Georgia,serif;font-style:italic;font-size:21px;margin-right:auto}
+header .marca span{color:var(--ocre)}
+header .usuario{font-size:13px;color:var(--borda)}
+nav{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px;background:#ebe3d0}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+h2{font-family:Georgia,serif;font-weight:400;font-size:28px;margin:0 0 16px}
+h3{font-family:Georgia,serif;font-weight:400;font-size:18px;margin:0 0 12px;border-bottom:1px dashed var(--borda);padding-bottom:6px}
+.card{background:var(--cartao);border:2px solid var(--linha);border-radius:14px;padding:18px;margin-bottom:18px;box-shadow:4px 4px 0 var(--linha)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--suave);font-weight:700;margin-bottom:4px}
+input,select{width:100%;padding:9px 11px;border:2px solid var(--borda);border-radius:10px;font:inherit;font-size:15px;background:#fffdf8;color:var(--tinta)}
+button{font:inherit;cursor:pointer;border:2px solid var(--linha);border-radius:999px;padding:9px 16px;background:var(--terra);color:#fff;font-weight:700;box-shadow:3px 3px 0 var(--linha);margin:2px}
+button.sec{background:var(--cartao);color:var(--tinta)}
+button.perigo{background:var(--verm)}
+button.nav{background:transparent;color:var(--papel);border-color:#5b574c;box-shadow:none;font-weight:400}
+button.nav.ativo{background:var(--ocre);color:var(--tinta);border-color:var(--ocre);font-weight:700}
+button:disabled{opacity:.5}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:11px;text-transform:uppercase;color:var(--suave);padding:8px;border-bottom:2px solid var(--linha)}
+td{padding:8px;border-bottom:1px solid #e4dccb;vertical-align:middle}
+.pos{color:var(--musgo);font-weight:700}
+.neg{color:var(--verm);font-weight:700}
+.aviso{font-size:13px;color:var(--suave);margin:8px 0 0}
+.erro{color:var(--verm);font-weight:700}
+.vazio{color:var(--suave);font-style:italic;text-align:center;padding:16px;border:2px dashed var(--borda);border-radius:12px}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;background:var(--musgo-claro);border:1px solid var(--musgo);font-size:12px;margin:2px}
+.acoes{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.comprovante{border:3px double var(--linha);padding:16px;border-radius:10px;background:#fff;font-family:"Courier New",monospace;font-size:14px;line-height:1.7}
+#camera{width:100%;max-height:300px;background:#000;border-radius:12px}
+.modal{position:fixed;inset:0;background:rgba(42,40,35,.7);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal.aberto{display:flex}
+.modal .card{max-width:440px;width:100%;margin:0;max-height:92vh;overflow:auto}
+.oculto{display:none}
+@media print{
+  header,nav,.nao-imprimir{display:none!important}
+  main{padding:0}
+  .card{box-shadow:none;border:none}
+  body *{visibility:hidden}
+  #modal-qrgerado.aberto, #modal-qrgerado.aberto *{visibility:visible}
+  #modal-qrgerado.aberto{position:absolute;left:0;top:0;background:none}
+  #modal-qrgerado .card{box-shadow:none;border:none}
+}
+@media (max-width:700px){main{padding:14px 10px}h2{font-size:23px}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="marca">RH<span>CONTROL</span></div>
+  <div class="usuario" id="usuario"></div>
+  <button class="sec nao-imprimir oculto" id="btn-sair" onclick="sair()">Sair</button>
+</header>
+<nav id="menu" class="nao-imprimir oculto"></nav>
+<main id="conteudo"></main>
+
+<!-- Leitor de QR code -->
+<div class="modal" id="modal-qr">
+  <div class="card">
+    <h3>Registrar ponto</h3>
+    <video id="camera" playsinline muted></video>
+    <p class="aviso" id="qr-status">Aponte a câmera para o QR code da obra.</p>
+    <div class="acoes"><button class="sec" onclick="fecharScanner()">Cancelar</button></div>
+  </div>
+</div>
+
+<!-- QR code gerado para imprimir -->
+<div class="modal" id="modal-qrgerado">
+  <div class="card">
+    <h3 id="qrg-titulo"></h3>
+    <div id="qrg-img" style="text-align:center;margin:10px 0"></div>
+    <p class="aviso" id="qrg-codigo"></p>
+    <div class="acoes nao-imprimir">
+      <button onclick="window.print()">Imprimir</button>
+      <button class="sec" onclick="fecharModal('modal-qrgerado')">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+/* ============================================================
+   1. CONFIGURAÇÃO
+   ============================================================ */
+// Cole aqui a URL do Web App do Apps Script (termina em /exec)
+const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
+
+const CHAVE_SESSAO = "rhcontrol_sessao";
+const ORDEM = ["entrada", "saida_intervalo", "retorno", "saida"];
+const ROTULO = { entrada: "E", saida_intervalo: "SI", retorno: "RI", saida: "S" };
+const NOME_TIPO = { entrada: "Entrada", saida_intervalo: "Saída para intervalo", retorno: "Retorno do intervalo", saida: "Saída final" };
+const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const JORNADA_PADRAO = { entrada: "08:00", saidaIntervalo: "12:00", retornoIntervalo: "13:00", saida: "17:00", diasTrabalho: 6 };
+
+/* ============================================================
+   2. UTILITÁRIOS
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const conteudo = $("conteudo");
+let sessao = JSON.parse(localStorage.getItem(CHAVE_SESSAO) || "null");
+let eu = null;
+let colabEdit = null;
+let obraEdit = null;
+let colabsCache = [];
+let obrasCache = [];
+let streamCam = null;
+let lendo = false;
+let qrLido = null;
+
+function escapar(t) {
+  return String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function iso(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function hoje() { return iso(new Date()); }
+function mesAtual() { return hoje().slice(0, 7); }
+function fdata(s) { const [a, m, d] = s.split("-"); return `${d}/${m}/${a}`; }
+function fhoras(min) {
+  const sinal = min < 0 ? "-" : "";
+  const a = Math.abs(Math.round(min || 0));
+  return `${sinal}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`;
+}
+function opcaoColab(c) {
+  return `<option value="${escapar(c.matricula)}">${escapar(c.matricula)} - ${escapar(c.nome)}</option>`;
+}
+function fecharModal(id) { $(id).classList.remove("aberto"); }
+function mostrarErro(e) {
+  conteudo.innerHTML = `<div class="card"><p class="erro">${escapar(e.message)}</p></div>`;
+}
+
+/* ============================================================
+   3. COMUNICAÇÃO COM O SERVIDOR
+   ============================================================ */
+async function api(acao, dados = {}) {
+  const r = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ acao, token: sessao ? sessao.token : undefined, ...dados })
+  });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.erro);
+  return j.dados;
+}
+
+function obterLocal() {
+  return new Promise((ok, erro) => {
+    if (!navigator.geolocation) return erro(new Error("Este aparelho não tem GPS disponível."));
+    navigator.geolocation.getCurrentPosition(
+      p => ok(p.coords),
+      () => erro(new Error("Não consegui sua localização. Ative o GPS e permita o acesso.")),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  });
+}
+
+function comprimirFoto(arquivo) {
+  return new Promise((ok, erro) => {
+    const leitor = new FileReader();
+    leitor.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const escala = Math.min(1, 640 / img.width);
+        const c = document.createElement("canvas");
+        c.width = img.width * escala;
+        c.height = img.height * escala;
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        ok(c.toDataURL("image/jpeg", 0.6));
+      };
+      img.onerror = erro;
+      img.src = leitor.result;
+    };
+    leitor.onerror = erro;
+    leitor.readAsDataURL(arquivo);
+  });
+}
+
+/* ============================================================
+   4. ENTRADA, SESSÃO E MENU
+   ============================================================ */
+async function iniciar() {
+  if (!sessao) return telaLogin();
+  try {
+    eu = (await api("eu")).eu;
+    montarMenu();
+  } catch (e) {
+    sessao = null;
+    localStorage.removeItem(CHAVE_SESSAO);
+    telaLogin(e.message);
+  }
+}
+
+function telaLogin(msg = "") {
+  $("usuario").textContent = "";
+  $("btn-sair").classList.add("oculto");
+  $("menu").classList.add("oculto");
+  conteudo.innerHTML = `
+    <div class="card" style="max-width:380px;margin:30px auto">
+      <h2>Entrar</h2>
+      <div style="margin-bottom:12px"><label>Matrícula</label><input id="l-mat" autocomplete="username"></div>
+      <div style="margin-bottom:12px"><label>Senha</label><input id="l-senha" type="password" autocomplete="current-password"></div>
+      <div class="acoes"><button onclick="entrar()">Entrar</button></div>
+      <p class="erro" id="l-erro">${escapar(msg)}</p>
+    </div>`;
+  $("l-senha").addEventListener("keydown", e => { if (e.key === "Enter") entrar(); });
+}
+
+async function entrar() {
+  try {
+    const r = await api("login", { matricula: $("l-mat").value, senha: $("l-senha").value });
+    sessao = { token: r.token };
+    localStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
+    eu = r.eu;
+    montarMenu();
+  } catch (e) {
+    $("l-erro").textContent = e.message;
+  }
+}
+
+async function sair() {
+  try { await api("sair"); } catch (e) { /* sessão já encerrada */ }
+  sessao = null;
+  eu = null;
+  localStorage.removeItem(CHAVE_SESSAO);
+  telaLogin();
+}
+
+const TELAS = {
+  colaboradores: telaColaboradores,
+  obras: telaObras,
+  marcacoes: telaMarcacoes,
+  banco: telaBanco,
+  ponto: telaPonto,
+  meus: telaMeus
+};
+
+function montarMenu() {
+  $("usuario").textContent = `${eu.nome} · ${eu.perfil === "rh" ? "RH" : "Funcionário"}`;
+  $("btn-sair").classList.remove("oculto");
+  const abas = eu.perfil === "rh"
+    ? [["colaboradores", "Colaboradores"], ["obras", "Obras e QR"], ["marcacoes", "Marcações"], ["banco", "Banco e espelho"]]
+    : [["ponto", "Registro de ponto"], ["meus", "Meus registros"]];
+  $("menu").innerHTML = abas.map(([k, t]) => `<button class="nav" data-aba="${k}" onclick="ir('${k}')">${t}</button>`).join("");
+  $("menu").classList.remove("oculto");
+  ir(abas[0][0]);
+}
+
+function ir(aba) {
+  document.querySelectorAll("button.nav").forEach(b => b.classList.toggle("ativo", b.dataset.aba === aba));
+  TELAS[aba]().catch(mostrarErro);
+}
+
+/* ============================================================
+   5. FUNCIONÁRIO - REGISTRO DE PONTO
+   ============================================================ */
+async function telaPonto() {
+  conteudo.innerHTML = `
+    <h2>Registro de ponto</h2>
+    <div id="p-status"></div>
+    <div class="card" id="p-acao"></div>
+    <div class="card oculto" id="p-comp"></div>`;
+  await atualizarStatusPonto();
+}
+
+async function atualizarStatusPonto() {
+  const r = await api("bancoMes", { mes: mesAtual() });
+  const dia = r.dias.find(d => d.data === hoje());
+  const marcas = dia ? dia.marcas : [];
+  const proximo = ORDEM[marcas.length];
+
+  $("p-status").innerHTML = `
+    <div class="card">
+      <p>Hoje: ${marcas.length
+        ? marcas.map(m => `<span class="badge">${m.hora} ${NOME_TIPO[m.tipo]}</span>`).join(" ")
+        : "nenhuma marcação ainda"}</p>
+      ${proximo
+        ? `<p><strong>Próximo registro:</strong> ${NOME_TIPO[proximo]}</p>`
+        : `<p class="aviso">A jornada de hoje já está completa.</p>`}
+    </div>`;
+
+  $("p-acao").innerHTML = proximo ? `
+    <h3>Registrar ${NOME_TIPO[proximo].toLowerCase()}</h3>
+    <p class="aviso">Você precisa estar na obra. Serão necessários o QR code da obra, sua localização e uma foto sua.</p>
+    <div class="acoes"><button onclick="abrirScanner()">Ler QR e registrar</button></div>` : "";
+}
+
+async function abrirScanner() {
+  qrLido = null;
+  $("modal-qr").classList.add("aberto");
+  $("qr-status").textContent = "Aponte a câmera para o QR code da obra.";
+  try {
+    streamCam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    const v = $("camera");
+    v.srcObject = streamCam;
+    await v.play();
+    lendo = true;
+    lerFrame();
+  } catch (e) {
+    $("qr-status").innerHTML = `<span class="erro">Não foi possível abrir a câmera. Permita o acesso à câmera no navegador.</span>`;
+  }
+}
+
+const canvasLeitura = document.createElement("canvas");
+
+function lerFrame() {
+  if (!lendo) return;
+  const v = $("camera");
+  if (v.readyState === v.HAVE_ENOUGH_DATA && v.videoWidth) {
+    canvasLeitura.width = v.videoWidth;
+    canvasLeitura.height = v.videoHeight;
+    const ctx = canvasLeitura.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(v, 0, 0, canvasLeitura.width, canvasLeitura.height);
+    const img = ctx.getImageData(0, 0, canvasLeitura.width, canvasLeitura.height);
+    const codigo = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+    if (codigo && codigo.data) {
+      lendo = false;
+      pararCamera();
+      qrLido = codigo.data.trim();
+      $("qr-status").innerHTML = `QR lido com sucesso.<div class="acoes"><button onclick="pedirFoto()">Tirar foto e registrar</button></div>`;
+      return;
+    }
+  }
+  requestAnimationFrame(lerFrame);
+}
+
+function pararCamera() {
+  lendo = false;
+  if (streamCam) {
+    streamCam.getTracks().forEach(t => t.stop());
+    streamCam = null;
+  }
+}
+
+function fecharScanner() {
+  pararCamera();
+  fecharModal("modal-qr");
+}
+
+function pedirFoto() {
+  const entrada = document.createElement("input");
+  entrada.type = "file";
+  entrada.accept = "image/*";
+  entrada.capture = "user";
+  entrada.onchange = async () => {
+    const arquivo = entrada.files[0];
+    if (!arquivo) return;
+    $("qr-status").textContent = "Preparando foto...";
+    try {
+      const foto = await comprimirFoto(arquivo);
+      await registrarPonto(qrLido, foto);
+    } catch (e) {
+      $("qr-status").innerHTML = `<span class="erro">${escapar(e.message)}</span>`;
+    }
+  };
+  entrada.click();
+}
+
+async function registrarPonto(qr, foto) {
+  $("qr-status").textContent = "Obtendo localização...";
+  const coords = await obterLocal();
+  $("qr-status").textContent = "Registrando...";
+  const comp = await api("pontoRegistrar", {
+    qr, foto, lat: coords.latitude, lng: coords.longitude, precisao: coords.accuracy
+  });
+  fecharModal("modal-qr");
+  mostrarComprovante(comp);
+  await atualizarStatusPonto();
+}
+
+function mostrarComprovante(c) {
+  const box = $("p-comp");
+  box.classList.remove("oculto");
+  box.innerHTML = `
+    <h3>Comprovante de registro</h3>
+    <div class="comprovante">
+      Nº ${escapar(c.numero)}<br>
+      ${escapar(c.tipo)}<br>
+      Data: ${fdata(c.data)} às ${escapar(c.hora)}<br>
+      Obra: ${escapar(c.obra)}<br>
+      Distância da obra: ${c.distancia} m<br>
+      Código de validação: ${escapar(c.codigo)}<br>
+      Emitido em: ${escapar(c.emitidoEm)}
+    </div>
+    <p class="aviso">Guarde este comprovante. O código de validação identifica este registro.</p>`;
+}
+
+/* ============================================================
+   6. FUNCIONÁRIO - MEUS REGISTROS
+   ============================================================ */
+async function telaMeus() {
+  conteudo.innerHTML = `
+    <h2>Meus registros</h2>
+    <div class="card nao-imprimir">
+      <label>Mês</label>
+      <input id="mm-mes" type="month" value="${mesAtual()}" onchange="carregarMeus()">
+    </div>
+    <div class="card" id="mm-area"></div>`;
+  await carregarMeus();
+}
+
+async function carregarMeus() {
+  const r = await api("bancoMes", { mes: $("mm-mes").value });
+  $("mm-area").innerHTML = resumoBanco(r) + tabelaDias(r, false) + tabelaAjustes(r, false);
+}
+
+/* ============================================================
+   7. RH - COLABORADORES
+   ============================================================ */
+async function telaColaboradores() {
+  colabsCache = await api("colaboradoresListar");
+  const c = colabEdit || { jornada: JORNADA_PADRAO, perfil: "colaborador", ativo: true };
+  const j = c.jornada || JORNADA_PADRAO;
+  const editando = !!colabEdit;
+
+  conteudo.innerHTML = `
+    <h2>Colaboradores</h2>
+    <div class="card">
+      <h3>${editando ? "Editar colaborador" : "Novo colaborador"}</h3>
+      <div class="grid">
+        <div><label>Matrícula</label><input id="c-mat" value="${escapar(c.matricula)}"></div>
+        <div><label>Nome</label><input id="c-nome" value="${escapar(c.nome)}"></div>
+        <div><label>Cargo</label><input id="c-cargo" value="${escapar(c.cargo)}"></div>
+        <div><label>Departamento</label><input id="c-dep" value="${escapar(c.departamento)}"></div>
+        <div><label>Admissão</label><input id="c-adm" type="date" value="${escapar(c.admissao || "")}"></div>
+        <div><label>Perfil</label>
+          <select id="c-perfil">
+            <option value="colaborador" ${c.perfil !== "rh" ? "selected" : ""}>Funcionário</option>
+            <option value="rh" ${c.perfil === "rh" ? "selected" : ""}>RH (administrador)</option>
+          </select></div>
+        <div><label>${editando ? "Nova senha (deixe em branco para manter)" : "Senha inicial"}</label>
+          <input id="c-senha" type="password" autocomplete="new-password"></div>
+        <div><label>Situação</label>
+          <select id="c-ativo">
+            <option value="1" ${c.ativo !== false ? "selected" : ""}>Ativo</option>
+            <option value="0" ${c.ativo === false ? "selected" : ""}>Inativo</option>
+          </select></div>
+        <div><label>Entrada</label><input id="c-ent" type="time" value="${j.entrada}"></div>
+        <div><label>Saída p/ intervalo</label><input id="c-sint" type="time" value="${j.saidaIntervalo}"></div>
+        <div><label>Retorno do intervalo</label><input id="c-rint" type="time" value="${j.retornoIntervalo}"></div>
+        <div><label>Saída final</label><input id="c-sai" type="time" value="${j.saida}"></div>
+      </div>
+      <div class="acoes">
+        <button onclick="salvarColaborador()">Salvar</button>
+        ${editando ? `<button class="sec" onclick="cancelarColaborador()">Cancelar</button>` : ""}
+      </div>
+      <p class="erro" id="c-erro"></p>
+    </div>
+    <div class="card">
+      <h3>Lista</h3>
+      ${colabsCache.length ? `
+        <table>
+          <thead><tr><th>Matrícula</th><th>Nome</th><th>Departamento</th><th>Perfil</th><th>Situação</th><th></th></tr></thead>
+          <tbody>${colabsCache.map(x => `<tr>
+            <td>${escapar(x.matricula)}</td>
+            <td>${escapar(x.nome)}</td>
+            <td>${escapar(x.departamento)}</td>
+            <td>${x.perfil === "rh" ? "RH" : "Funcionário"}</td>
+            <td>${x.ativo ? "Ativo" : "Inativo"}</td>
+            <td><button class="sec" onclick="editarColaborador('${escapar(x.matricula)}')">Editar</button></td>
+          </tr>`).join("")}</tbody>
+        </table>` : `<p class="vazio">Nenhum colaborador cadastrado.</p>`}
+    </div>`;
+}
+
+function editarColaborador(matricula) {
+  colabEdit = colabsCache.find(c => c.matricula === matricula) || null;
+  telaColaboradores().catch(mostrarErro);
+  window.scrollTo(0, 0);
+}
+
+function cancelarColaborador() {
+  colabEdit = null;
+  telaColaboradores().catch(mostrarErro);
+}
+
+async function salvarColaborador() {
+  try {
+    await api("colaboradorSalvar", {
+      id: colabEdit ? colabEdit.id : undefined,
+      matricula: $("c-mat").value,
+      nome: $("c-nome").value,
+      cargo: $("c-cargo").value,
+      departamento: $("c-dep").value,
+      admissao: $("c-adm").value,
+      perfil: $("c-perfil").value,
+      senha: $("c-senha").value,
+      ativo: $("c-ativo").value === "1",
+      jornada: {
+        entrada: $("c-ent").value,
+        saidaIntervalo: $("c-sint").value,
+        retornoIntervalo: $("c-rint").value,
+        saida: $("c-sai").value,
+        diasTrabalho: 6
+      }
+    });
+    colabEdit = null;
+    telaColaboradores();
+  } catch (e) {
+    $("c-erro").textContent = e.message;
+  }
+}
+
+/* ============================================================
+   8. RH - OBRAS E QR CODE
+   ============================================================ */
+async function telaObras() {
+  obrasCache = await api("obrasListar");
+  const o = obraEdit || { raio: 150, ativa: true };
+  const editando = !!obraEdit;
+
+  conteudo.innerHTML = `
+    <h2>Obras e QR code</h2>
+    <div class="card">
+      <h3>${editando ? "Editar obra" : "Nova obra"}</h3>
+      <div class="grid">
+        <div><label>Nome</label><input id="o-nome" value="${escapar(o.nome)}"></div>
+        <div><label>Endereço</label><input id="o-end" value="${escapar(o.endereco)}"></div>
+        <div><label>Latitude</label><input id="o-lat" value="${o.lat ?? ""}"></div>
+        <div><label>Longitude</label><input id="o-lng" value="${o.lng ?? ""}"></div>
+        <div><label>Raio aceito (m)</label><input id="o-raio" type="number" min="20" value="${o.raio}"></div>
+        <div><label>Situação</label>
+          <select id="o-ativa">
+            <option value="1" ${o.ativa !== false ? "selected" : ""}>Ativa</option>
+            <option value="0" ${o.ativa === false ? "selected" : ""}>Inativa</option>
+          </select></div>
+      </div>
+      <p class="aviso">Estando no local da obra, use "Usar minha localização". Ou digite as coordenadas.</p>
+      <div class="acoes">
+        <button class="sec" onclick="usarMinhaLocalizacao()">Usar minha localização</button>
+        <button onclick="salvarObra()">Salvar obra</button>
+        ${editando ? `<button class="sec" onclick="cancelarObra()">Cancelar</button>` : ""}
+      </div>
+      <p class="erro" id="o-erro"></p>
+    </div>
+    <div class="card">
+      <h3>Obras cadastradas</h3>
+      ${obrasCache.length ? `
+        <table>
+          <thead><tr><th>Nome</th><th>Endereço</th><th>Raio</th><th>Situação</th><th></th></tr></thead>
+          <tbody>${obrasCache.map(x => `<tr>
+            <td>${escapar(x.nome)}</td>
+            <td>${escapar(x.endereco)}</td>
+            <td>${x.raio} m</td>
+            <td>${x.ativa ? "Ativa" : "Inativa"}</td>
+            <td>
+              <button class="sec" onclick="editarObra('${x.id}')">Editar</button>
+              <button onclick="mostrarQR('${x.id}')">QR code</button>
+            </td>
+          </tr>`).join("")}</tbody>
+        </table>` : `<p class="vazio">Nenhuma obra cadastrada.</p>`}
+    </div>`;
+}
+
+function editarObra(id) {
+  obraEdit = obrasCache.find(o => o.id === id) || null;
+  telaObras().catch(mostrarErro);
+  window.scrollTo(0, 0);
+}
+
+function cancelarObra() {
+  obraEdit = null;
+  telaObras().catch(mostrarErro);
+}
+
+async function usarMinhaLocalizacao() {
+  try {
+    const c = await obterLocal();
+    $("o-lat").value = c.latitude.toFixed(6);
+    $("o-lng").value = c.longitude.toFixed(6);
+  } catch (e) {
+    $("o-erro").textContent = e.message;
+  }
+}
+
+async function salvarObra() {
+  try {
+    await api("obraSalvar", {
+      id: obraEdit ? obraEdit.id : undefined,
+      nome: $("o-nome").value,
+      endereco: $("o-end").value,
+      lat: $("o-lat").value,
+      lng: $("o-lng").value,
+      raio: $("o-raio").value,
+      ativa: $("o-ativa").value === "1"
+    });
+    obraEdit = null;
+    telaObras();
+  } catch (e) {
+    $("o-erro").textContent = e.message;
+  }
+}
+
+function mostrarQR(id) {
+  const obra = obrasCache.find(o => o.id === id);
+  if (!obra) return;
+  $("qrg-titulo").textContent = obra.nome;
+  $("qrg-img").innerHTML = "";
+  new QRCode($("qrg-img"), { text: obra.qrCodigo, width: 240, height: 240 });
+  $("qrg-codigo").textContent = `Código: ${obra.qrCodigo}. Imprima e fixe na entrada da obra.`;
+  $("modal-qrgerado").classList.add("aberto");
+}
+
+/* ============================================================
+   9. RH - MARCAÇÕES
+   ============================================================ */
+async function telaMarcacoes() {
+  colabsCache = await api("colaboradoresListar");
+  conteudo.innerHTML = `
+    <h2>Marcações</h2>
+    <div class="card nao-imprimir">
+      <div class="grid">
+        <div><label>Colaborador</label>
+          <select id="m-colab" onchange="carregarMarcacoes()">${colabsCache.map(opcaoColab).join("")}</select></div>
+        <div><label>Mês</label>
+          <input id="m-mes" type="month" value="${mesAtual()}" onchange="carregarMarcacoes()"></div>
+      </div>
+    </div>
+    <div class="card" id="m-area"></div>
+    <div class="card nao-imprimir">
+      <h3>Incluir marcação manual</h3>
+      <p class="aviso">Lançamento feito pelo RH. Fica registrado no histórico com o motivo.</p>
+      <div class="grid" style="margin-top:12px">
+        <div><label>Data</label><input id="mi-data" type="date" value="${hoje()}"></div>
+        <div><label>Hora</label><input id="mi-hora" type="time"></div>
+        <div><label>Tipo</label>
+          <select id="mi-tipo">${ORDEM.map(t => `<option value="${t}">${NOME_TIPO[t]}</option>`).join("")}</select></div>
+        <div><label>Motivo</label><input id="mi-motivo"></div>
+      </div>
+      <div class="acoes"><button onclick="incluirMarcacao()">Incluir</button></div>
+      <p class="erro" id="mi-erro"></p>
+    </div>`;
+  await carregarMarcacoes();
+}
+
+async function carregarMarcacoes() {
+  const r = await api("bancoMes", { matricula: $("m-colab").value, mes: $("m-mes").value });
+  $("m-area").innerHTML = resumoBanco(r) + tabelaDias(r, true);
+}
+
+async function incluirMarcacao() {
+  try {
+    await api("marcacaoIncluir", {
+      matricula: $("m-colab").value,
+      data: $("mi-data").value,
+      hora: $("mi-hora").value,
+      tipo: $("mi-tipo").value,
+      motivo: $("mi-motivo").value
+    });
+    $("mi-erro").textContent = "";
+    $("mi-motivo").value = "";
+    await carregarMarcacoes();
+  } catch (e) {
+    $("mi-erro").textContent = e.message;
+  }
+}
+
+async function excluirMarcacao(id) {
+  if (!confirm("Excluir esta marcação? A ação fica registrada no histórico.")) return;
+  try {
+    await api("marcacaoExcluir", { id });
+    await carregarMarcacoes();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+/* ============================================================
+   10. RH - BANCO DE HORAS E ESPELHO
+   ============================================================ */
+async function telaBanco() {
+  colabsCache = await api("colaboradoresListar");
+  conteudo.innerHTML = `
+    <h2>Banco e espelho</h2>
+    <div class="card nao-imprimir">
+      <div class="grid">
+        <div><label>Colaborador</label>
+          <select id="b-colab" onchange="carregarBanco()">${colabsCache.map(opcaoColab).join("")}</select></div>
+        <div><label>Mês</label>
+          <input id="b-mes" type="month" value="${mesAtual()}" onchange="carregarBanco()"></div>
+      </div>
+      <div class="acoes">
+        <button class="sec" onclick="window.print()">Imprimir espelho</button>
+      </div>
+    </div>
+    <div class="card" id="b-area"></div>
+    <div class="card nao-imprimir">
+      <h3>Ajuste manual do banco</h3>
+      <p class="aviso">Horas positivas são crédito e negativas são débito, no formato HH:MM (ex.: 02:30 ou -01:00).</p>
+      <div class="grid" style="margin-top:12px">
+        <div><label>Data</label><input id="ab-data" type="date" value="${hoje()}"></div>
+        <div><label>Horas (HH:MM)</label><input id="ab-horas" placeholder="00:00"></div>
+        <div><label>Motivo</label><input id="ab-motivo"></div>
+      </div>
+      <div class="acoes"><button onclick="registrarAjuste()">Registrar ajuste</button></div>
+      <p class="erro" id="ab-erro"></p>
+    </div>`;
+  await carregarBanco();
+}
+
+async function carregarBanco() {
+  const r = await api("bancoMes", { matricula: $("b-colab").value, mes: $("b-mes").value });
+  $("b-area").innerHTML = resumoBanco(r) + tabelaDias(r, true) + tabelaAjustes(r, true);
+}
+
+async function registrarAjuste() {
+  try {
+    await api("ajusteRegistrar", {
+      matricula: $("b-colab").value,
+      data: $("ab-data").value,
+      horas: $("ab-horas").value,
+      motivo: $("ab-motivo").value
+    });
+    $("ab-erro").textContent = "";
+    $("ab-horas").value = "";
+    $("ab-motivo").value = "";
+    await carregarBanco();
+  } catch (e) {
+    $("ab-erro").textContent = e.message;
+  }
+}
+
+async function excluirAjuste(id) {
+  if (!confirm("Excluir este ajuste?")) return;
+  try {
+    await api("ajusteExcluir", { id });
+    await carregarBanco();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+/* ============================================================
+   11. TABELAS COMPARTILHADAS
+   ============================================================ */
+function resumoBanco(r) {
+  return `
+    <p><strong>${escapar(r.colaborador.nome)}</strong> · Matrícula ${escapar(r.colaborador.matricula)}
+      · ${escapar(r.colaborador.departamento)}</p>
+    <p>Saldo do mês: <span class="${r.saldoMes >= 0 ? "pos" : "neg"}">${fhoras(r.saldoMes)}</span>
+      &nbsp;·&nbsp; Saldo total do banco: <span class="${r.saldoTotal >= 0 ? "pos" : "neg"}">${fhoras(r.saldoTotal)}</span></p>`;
+}
+
+function tabelaDias(r, rh) {
+  if (!r.dias.length) return `<p class="vazio">Nenhuma marcação neste mês.</p>`;
+  return `<table>
+    <thead><tr><th>Data</th><th>Marcações</th><th>Trabalhado</th><th>Previsto</th><th>Saldo</th></tr></thead>
+    <tbody>${r.dias.map(d => `<tr>
+      <td>${fdata(d.data)}</td>
+      <td>${d.marcas.map(m => `
+        <span class="badge">${m.hora} ${ROTULO[m.tipo]}
+          ${rh ? `<a href="#" class="nao-imprimir" onclick="event.preventDefault();excluirMarcacao('${m.id}')">×</a>` : ""}
+          ${rh && m.fotoUrl ? `<a href="${escapar(m.fotoUrl)}" target="_blank" class="nao-imprimir">foto</a>` : ""}
+        </span>`).join(" ")}
+        ${!rh ? `<div class="aviso">${d.marcas.map(m => `${m.hora} ${escapar(m.codigo)}`).join(" · ")}</div>` : ""}
+      </td>
+      <td>${fhoras(d.trabalhado)}</td>
+      <td>${fhoras(d.previsto)}</td>
+      <td class="${(d.saldo ?? 0) >= 0 ? "pos" : "neg"}">${d.incompleto ? `<span class="badge">incompleto</span>` : fhoras(d.saldo)}</td>
+    </tr>`).join("")}</tbody>
+  </table>`;
+}
+
+function tabelaAjustes(r, rh) {
+  if (!r.ajustes.length) return `<p class="aviso">Nenhum ajuste no período.</p>`;
+  return `<h3 style="margin-top:18px">Ajustes manuais</h3>
+  <table>
+    <thead><tr><th>Data</th><th>Motivo</th><th>Horas</th><th></th></tr></thead>
+    <tbody>${r.ajustes.map(a => `<tr>
+      <td>${fdata(a.data)}</td>
+      <td>${escapar(a.motivo)}</td>
+      <td class="${a.horas >= 0 ? "pos" : "neg"}">${fhoras(a.horas)}</td>
+      <td>${rh ? `<button class="perigo nao-imprimir" onclick="excluirAjuste('${a.id}')">Excluir</button>` : ""}</td>
+    </tr>`).join("")}</tbody>
+  </table>`;
+}
+
+/* ============================================================
+   12. INICIALIZAÇÃO
+   ============================================================ */
+iniciar();
+</script>
+</body>
+</html>
