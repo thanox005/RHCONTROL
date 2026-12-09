@@ -2,33 +2,63 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a2823">
 <title>RHCONTROL</title>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <style>
 :root{--papel:#f5efe3;--cartao:#fffcf5;--tinta:#2a2823;--suave:#6d685c;--terra:#b4532f;--musgo:#5d7f62;--musgo-claro:#d9e7d6;--ocre:#c99a2e;--verm:#a8322d;--linha:#2a2823;--borda:#cfc6b2}
-*{box-sizing:border-box}
-body{margin:0;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;background:var(--papel);color:var(--tinta);line-height:1.45}
-header{background:var(--tinta);color:var(--papel);padding:12px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;background:var(--papel);color:var(--tinta);line-height:1.45;min-height:100vh}
+
+/* Cabeçalho */
+header{position:sticky;top:0;z-index:5;background:var(--tinta);color:var(--papel);padding:12px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:calc(12px + env(safe-area-inset-top))}
 header .marca{font-family:Georgia,serif;font-style:italic;font-size:21px;margin-right:auto}
 header .marca span{color:var(--ocre)}
 header .usuario{font-size:13px;color:var(--borda)}
-nav{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px;background:#ebe3d0}
+
+/* Menu */
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:12px 18px;background:#ebe3d0;overflow-x:auto;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+
+/* Conteúdo */
 main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
 h2{font-family:Georgia,serif;font-weight:400;font-size:28px;margin:0 0 16px}
 h3{font-family:Georgia,serif;font-weight:400;font-size:18px;margin:0 0 12px;border-bottom:1px dashed var(--borda);padding-bottom:6px}
-.card{background:var(--cartao);border:2px solid var(--linha);border-radius:14px;padding:18px;margin-bottom:18px;box-shadow:4px 4px 0 var(--linha)}
+.card{background:var(--cartao);border:2px solid var(--linha);border-radius:14px;padding:18px;margin-bottom:18px;box-shadow:4px 4px 0 var(--linha);animation:surgir .35s ease both}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--suave);font-weight:700;margin-bottom:4px}
-input,select{width:100%;padding:9px 11px;border:2px solid var(--borda);border-radius:10px;font:inherit;font-size:15px;background:#fffdf8;color:var(--tinta)}
-button{font:inherit;cursor:pointer;border:2px solid var(--linha);border-radius:999px;padding:9px 16px;background:var(--terra);color:#fff;font-weight:700;box-shadow:3px 3px 0 var(--linha);margin:2px}
+input,select{width:100%;min-height:44px;padding:9px 11px;border:2px solid var(--borda);border-radius:10px;font:inherit;font-size:16px;background:#fffdf8;color:var(--tinta);transition:border-color .2s, box-shadow .2s}
+input:focus,select:focus{outline:none;border-color:var(--terra);box-shadow:0 0 0 3px rgba(180,83,47,.18)}
+
+/* Botões, com animação de clique e toque */
+button{position:relative;overflow:hidden;font:inherit;cursor:pointer;min-height:44px;border:2px solid var(--linha);border-radius:999px;padding:9px 18px;background:var(--terra);color:#fff;font-weight:700;box-shadow:3px 3px 0 var(--linha);margin:2px;transition:transform .12s ease, box-shadow .12s ease, background-color .2s ease}
+button:hover{background-color:#c4623a}
+button:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--linha)}
 button.sec{background:var(--cartao);color:var(--tinta)}
+button.sec:hover{background-color:#f1e9d6}
 button.perigo{background:var(--verm)}
-button.nav{background:transparent;color:var(--papel);border-color:#5b574c;box-shadow:none;font-weight:400}
+button.perigo:hover{background-color:#8f2823}
+button.nav{background:transparent;color:var(--papel);border-color:#5b574c;box-shadow:none;font-weight:400;min-height:40px;flex:0 0 auto}
+button.nav:hover{background-color:rgba(255,255,255,.08)}
 button.nav.ativo{background:var(--ocre);color:var(--tinta);border-color:var(--ocre);font-weight:700}
-button:disabled{opacity:.5}
+button.nav:active{transform:scale(.96)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);transform:scale(0);animation:onda .6s ease-out forwards;pointer-events:none}
+button.sec .ripple,button.nav .ripple{background:rgba(42,40,35,.18)}
+
+/* Tabelas e textos */
+.tab{overflow-x:auto;-webkit-overflow-scrolling:touch}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;font-size:11px;text-transform:uppercase;color:var(--suave);padding:8px;border-bottom:2px solid var(--linha)}
+th{text-align:left;font-size:11px;text-transform:uppercase;color:var(--suave);padding:8px;border-bottom:2px solid var(--linha);white-space:nowrap}
 td{padding:8px;border-bottom:1px solid #e4dccb;vertical-align:middle}
+tbody tr{transition:background-color .2s}
+tbody tr:hover{background-color:#f6f0df}
 .pos{color:var(--musgo);font-weight:700}
 .neg{color:var(--verm);font-weight:700}
 .aviso{font-size:13px;color:var(--suave);margin:8px 0 0}
@@ -36,22 +66,65 @@ td{padding:8px;border-bottom:1px solid #e4dccb;vertical-align:middle}
 .vazio{color:var(--suave);font-style:italic;text-align:center;padding:16px;border:2px dashed var(--borda);border-radius:12px}
 .badge{display:inline-block;padding:2px 9px;border-radius:999px;background:var(--musgo-claro);border:1px solid var(--musgo);font-size:12px;margin:2px}
 .acoes{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.comprovante{border:3px double var(--linha);padding:16px;border-radius:10px;background:#fff;font-family:"Courier New",monospace;font-size:14px;line-height:1.7}
-#camera{width:100%;max-height:300px;background:#000;border-radius:12px}
+.comprovante{border:3px double var(--linha);padding:16px;border-radius:10px;background:#fff;font-family:"Courier New",monospace;font-size:14px;line-height:1.7;word-break:break-all}
+#camera{width:100%;max-height:360px;background:#000;border-radius:12px;object-fit:cover}
+
+/* Janelas (modais) */
 .modal{position:fixed;inset:0;background:rgba(42,40,35,.7);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
-.modal.aberto{display:flex}
+.modal.aberto{display:flex;animation:fundo .2s ease}
+.modal.aberto .card{animation:zoom .25s ease}
 .modal .card{max-width:440px;width:100%;margin:0;max-height:92vh;overflow:auto}
-.oculto{display:none}
+
+/* Barra de carregamento */
+#carregando{position:fixed;left:0;top:0;height:3px;width:100%;background:linear-gradient(90deg,transparent,var(--ocre),var(--terra),transparent);background-size:200% 100%;animation:barra 1s linear infinite;z-index:20}
+.oculto{display:none!important}
+
+/* Animações */
+@keyframes onda{to{transform:scale(1);opacity:0}}
+@keyframes surgir{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes zoom{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@keyframes fundo{from{opacity:0}to{opacity:1}}
+@keyframes barra{from{background-position:200% 0}to{background-position:-200% 0}}
+
+/* Telas maiores (PC) */
+@media (min-width:900px){
+  main{padding:28px 24px 60px}
+  .card{padding:22px}
+}
+
+/* Celular */
+@media (max-width:700px){
+  header{padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top))}
+  header .marca{font-size:19px}
+  nav{flex-wrap:nowrap;justify-content:flex-start;padding:10px 12px}
+  main{padding:14px 12px calc(40px + env(safe-area-inset-bottom))}
+  h2{font-size:23px}
+  .card{padding:14px;border-radius:12px}
+  .modal{align-items:flex-end;padding:0}
+  .modal .card{max-width:none;border-radius:18px 18px 0 0;max-height:90vh;box-shadow:0 -4px 0 var(--linha);padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  #camera{max-height:52vh}
+  .acoes button{flex:1 1 auto}
+  td,th{padding:6px}
+}
+@media (max-width:420px){
+  .grid{grid-template-columns:1fr}
+}
+
+/* Impressão */
 @media print{
   header,nav,.nao-imprimir{display:none!important}
   main{padding:0}
-  .card{box-shadow:none;border:none}
+  .card{box-shadow:none;border:none;animation:none}
   body *{visibility:hidden}
   #modal-qrgerado.aberto, #modal-qrgerado.aberto *{visibility:visible}
   #modal-qrgerado.aberto{position:absolute;left:0;top:0;background:none}
   #modal-qrgerado .card{box-shadow:none;border:none}
 }
-@media (max-width:700px){main{padding:14px 10px}h2{font-size:23px}}
+
+/* Quem prefere menos movimento */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
 </style>
 </head>
 <body>
@@ -61,6 +134,7 @@ td{padding:8px;border-bottom:1px solid #e4dccb;vertical-align:middle}
   <div class="usuario" id="usuario"></div>
   <button class="sec nao-imprimir oculto" id="btn-sair" onclick="sair()">Sair</button>
 </header>
+<div id="carregando" class="oculto"></div>
 <nav id="menu" class="nao-imprimir oculto"></nav>
 <main id="conteudo"></main>
 
@@ -87,20 +161,17 @@ td{padding:8px;border-bottom:1px solid #e4dccb;vertical-align:middle}
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 /* ============================================================
    1. CONFIGURAÇÃO
    ============================================================ */
-// Cole aqui a URL do Web App do Apps Script (termina em /exec)
+// URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 const ORDEM = ["entrada", "saida_intervalo", "retorno", "saida"];
 const ROTULO = { entrada: "E", saida_intervalo: "SI", retorno: "RI", saida: "S" };
 const NOME_TIPO = { entrada: "Entrada", saida_intervalo: "Saída para intervalo", retorno: "Retorno do intervalo", saida: "Saída final" };
-const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const JORNADA_PADRAO = { entrada: "08:00", saidaIntervalo: "12:00", retornoIntervalo: "13:00", saida: "17:00", diasTrabalho: 6 };
 
 /* ============================================================
@@ -117,6 +188,12 @@ let obrasCache = [];
 let streamCam = null;
 let lendo = false;
 let qrLido = null;
+let ultimaLeitura = 0;
+let pendentes = 0;
+
+// Canvas reaproveitado na leitura do QR (criar um por quadro deixa o app lento)
+const canvasLeitura = document.createElement("canvas");
+const ctxLeitura = canvasLeitura.getContext("2d", { willReadFrequently: true });
 
 function escapar(t) {
   return String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -139,19 +216,33 @@ function fecharModal(id) { $(id).classList.remove("aberto"); }
 function mostrarErro(e) {
   conteudo.innerHTML = `<div class="card"><p class="erro">${escapar(e.message)}</p></div>`;
 }
+function marcarCarregando(delta) {
+  pendentes = Math.max(0, pendentes + delta);
+  $("carregando").classList.toggle("oculto", pendentes === 0);
+}
 
 /* ============================================================
    3. COMUNICAÇÃO COM O SERVIDOR
    ============================================================ */
 async function api(acao, dados = {}) {
-  const r = await fetch(API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({ acao, token: sessao ? sessao.token : undefined, ...dados })
-  });
-  const j = await r.json();
-  if (!j.ok) throw new Error(j.erro);
-  return j.dados;
+  marcarCarregando(1);
+  try {
+    let r;
+    try {
+      r = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ acao, token: sessao ? sessao.token : undefined, ...dados })
+      });
+    } catch (e) {
+      throw new Error("Sem conexão com o servidor. Verifique a internet e tente de novo.");
+    }
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.erro);
+    return j.dados;
+  } finally {
+    marcarCarregando(-1);
+  }
 }
 
 function obterLocal() {
@@ -165,6 +256,7 @@ function obterLocal() {
   });
 }
 
+// Reduz a foto para 640 px e JPEG leve: envia mais rápido, sobretudo pela rede do canteiro
 function comprimirFoto(arquivo) {
   return new Promise((ok, erro) => {
     const leitor = new FileReader();
@@ -173,8 +265,8 @@ function comprimirFoto(arquivo) {
       img.onload = () => {
         const escala = Math.min(1, 640 / img.width);
         const c = document.createElement("canvas");
-        c.width = img.width * escala;
-        c.height = img.height * escala;
+        c.width = Math.round(img.width * escala);
+        c.height = Math.round(img.height * escala);
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
         ok(c.toDataURL("image/jpeg", 0.6));
       };
@@ -208,7 +300,7 @@ function telaLogin(msg = "") {
   conteudo.innerHTML = `
     <div class="card" style="max-width:380px;margin:30px auto">
       <h2>Entrar</h2>
-      <div style="margin-bottom:12px"><label>Matrícula</label><input id="l-mat" autocomplete="username"></div>
+      <div style="margin-bottom:12px"><label>Matrícula</label><input id="l-mat" autocomplete="username" inputmode="numeric"></div>
       <div style="margin-bottom:12px"><label>Senha</label><input id="l-senha" type="password" autocomplete="current-password"></div>
       <div class="acoes"><button onclick="entrar()">Entrar</button></div>
       <p class="erro" id="l-erro">${escapar(msg)}</p>
@@ -258,6 +350,7 @@ function montarMenu() {
 
 function ir(aba) {
   document.querySelectorAll("button.nav").forEach(b => b.classList.toggle("ativo", b.dataset.aba === aba));
+  window.scrollTo({ top: 0, behavior: "smooth" });
   TELAS[aba]().catch(mostrarErro);
 }
 
@@ -299,36 +392,54 @@ async function abrirScanner() {
   qrLido = null;
   $("modal-qr").classList.add("aberto");
   $("qr-status").textContent = "Aponte a câmera para o QR code da obra.";
+
+  if (typeof jsQR !== "function") {
+    $("qr-status").innerHTML = `<span class="erro">O leitor de QR não carregou. Verifique a internet e recarregue a página.</span>`;
+    return;
+  }
+
   try {
-    streamCam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-    const v = $("camera");
-    v.srcObject = streamCam;
-    await v.play();
-    lendo = true;
-    lerFrame();
+    streamCam = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment", width: { ideal: 960 } },
+      audio: false
+    });
   } catch (e) {
     $("qr-status").innerHTML = `<span class="erro">Não foi possível abrir a câmera. Permita o acesso à câmera no navegador.</span>`;
+    return;
   }
+
+  const v = $("camera");
+  v.srcObject = streamCam;
+  try { await v.play(); } catch (e) { /* a maioria dos navegadores inicia sozinha */ }
+  lendo = true;
+  ultimaLeitura = 0;
+  requestAnimationFrame(lerFrame);
 }
 
-const canvasLeitura = document.createElement("canvas");
-
-function lerFrame() {
+// Lê o QR cerca de 8 vezes por segundo, em imagem reduzida: rápido e leve para o celular
+function lerFrame(agora) {
   if (!lendo) return;
-  const v = $("camera");
-  if (v.readyState === v.HAVE_ENOUGH_DATA && v.videoWidth) {
-    canvasLeitura.width = v.videoWidth;
-    canvasLeitura.height = v.videoHeight;
-    const ctx = canvasLeitura.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(v, 0, 0, canvasLeitura.width, canvasLeitura.height);
-    const img = ctx.getImageData(0, 0, canvasLeitura.width, canvasLeitura.height);
-    const codigo = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
-    if (codigo && codigo.data) {
-      lendo = false;
-      pararCamera();
-      qrLido = codigo.data.trim();
-      $("qr-status").innerHTML = `QR lido com sucesso.<div class="acoes"><button onclick="pedirFoto()">Tirar foto e registrar</button></div>`;
-      return;
+  if (agora - ultimaLeitura >= 120) {
+    ultimaLeitura = agora;
+    try {
+      const v = $("camera");
+      if (v.readyState >= 2 && v.videoWidth) {
+        const escala = Math.min(1, 640 / v.videoWidth);
+        canvasLeitura.width = Math.round(v.videoWidth * escala);
+        canvasLeitura.height = Math.round(v.videoHeight * escala);
+        ctxLeitura.drawImage(v, 0, 0, canvasLeitura.width, canvasLeitura.height);
+        const img = ctxLeitura.getImageData(0, 0, canvasLeitura.width, canvasLeitura.height);
+        const codigo = jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
+        if (codigo && codigo.data) {
+          lendo = false;
+          pararCamera();
+          qrLido = codigo.data.trim();
+          $("qr-status").innerHTML = `<strong>QR lido com sucesso.</strong><div class="acoes"><button onclick="pedirFoto()">Tirar foto e registrar</button></div>`;
+          return;
+        }
+      }
+    } catch (e) {
+      console.error("Erro na leitura do QR:", e);
     }
   }
   requestAnimationFrame(lerFrame);
@@ -381,6 +492,9 @@ async function registrarPonto(qr, foto) {
 function mostrarComprovante(c) {
   const box = $("p-comp");
   box.classList.remove("oculto");
+  box.style.animation = "none";
+  box.offsetHeight; // reinicia a animação
+  box.style.animation = "";
   box.innerHTML = `
     <h3>Comprovante de registro</h3>
     <div class="comprovante">
@@ -459,7 +573,7 @@ async function telaColaboradores() {
     <div class="card">
       <h3>Lista</h3>
       ${colabsCache.length ? `
-        <table>
+        <div class="tab"><table>
           <thead><tr><th>Matrícula</th><th>Nome</th><th>Departamento</th><th>Perfil</th><th>Situação</th><th></th></tr></thead>
           <tbody>${colabsCache.map(x => `<tr>
             <td>${escapar(x.matricula)}</td>
@@ -469,14 +583,14 @@ async function telaColaboradores() {
             <td>${x.ativo ? "Ativo" : "Inativo"}</td>
             <td><button class="sec" onclick="editarColaborador('${escapar(x.matricula)}')">Editar</button></td>
           </tr>`).join("")}</tbody>
-        </table>` : `<p class="vazio">Nenhum colaborador cadastrado.</p>`}
+        </table></div>` : `<p class="vazio">Nenhum colaborador cadastrado.</p>`}
     </div>`;
 }
 
 function editarColaborador(matricula) {
   colabEdit = colabsCache.find(c => c.matricula === matricula) || null;
   telaColaboradores().catch(mostrarErro);
-  window.scrollTo(0, 0);
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function cancelarColaborador() {
@@ -546,7 +660,7 @@ async function telaObras() {
     <div class="card">
       <h3>Obras cadastradas</h3>
       ${obrasCache.length ? `
-        <table>
+        <div class="tab"><table>
           <thead><tr><th>Nome</th><th>Endereço</th><th>Raio</th><th>Situação</th><th></th></tr></thead>
           <tbody>${obrasCache.map(x => `<tr>
             <td>${escapar(x.nome)}</td>
@@ -558,14 +672,14 @@ async function telaObras() {
               <button onclick="mostrarQR('${x.id}')">QR code</button>
             </td>
           </tr>`).join("")}</tbody>
-        </table>` : `<p class="vazio">Nenhuma obra cadastrada.</p>`}
+        </table></div>` : `<p class="vazio">Nenhuma obra cadastrada.</p>`}
     </div>`;
 }
 
 function editarObra(id) {
   obraEdit = obrasCache.find(o => o.id === id) || null;
   telaObras().catch(mostrarErro);
-  window.scrollTo(0, 0);
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function cancelarObra() {
@@ -604,6 +718,10 @@ async function salvarObra() {
 function mostrarQR(id) {
   const obra = obrasCache.find(o => o.id === id);
   if (!obra) return;
+  if (typeof QRCode === "undefined") {
+    alert("O gerador de QR não carregou. Verifique a internet e recarregue a página.");
+    return;
+  }
   $("qrg-titulo").textContent = obra.nome;
   $("qrg-img").innerHTML = "";
   new QRCode($("qrg-img"), { text: obra.qrCodigo, width: 240, height: 240 });
@@ -753,7 +871,7 @@ function resumoBanco(r) {
 
 function tabelaDias(r, rh) {
   if (!r.dias.length) return `<p class="vazio">Nenhuma marcação neste mês.</p>`;
-  return `<table>
+  return `<div class="tab"><table>
     <thead><tr><th>Data</th><th>Marcações</th><th>Trabalhado</th><th>Previsto</th><th>Saldo</th></tr></thead>
     <tbody>${r.dias.map(d => `<tr>
       <td>${fdata(d.data)}</td>
@@ -768,13 +886,13 @@ function tabelaDias(r, rh) {
       <td>${fhoras(d.previsto)}</td>
       <td class="${(d.saldo ?? 0) >= 0 ? "pos" : "neg"}">${d.incompleto ? `<span class="badge">incompleto</span>` : fhoras(d.saldo)}</td>
     </tr>`).join("")}</tbody>
-  </table>`;
+  </table></div>`;
 }
 
 function tabelaAjustes(r, rh) {
   if (!r.ajustes.length) return `<p class="aviso">Nenhum ajuste no período.</p>`;
   return `<h3 style="margin-top:18px">Ajustes manuais</h3>
-  <table>
+  <div class="tab"><table>
     <thead><tr><th>Data</th><th>Motivo</th><th>Horas</th><th></th></tr></thead>
     <tbody>${r.ajustes.map(a => `<tr>
       <td>${fdata(a.data)}</td>
@@ -782,11 +900,29 @@ function tabelaAjustes(r, rh) {
       <td class="${a.horas >= 0 ? "pos" : "neg"}">${fhoras(a.horas)}</td>
       <td>${rh ? `<button class="perigo nao-imprimir" onclick="excluirAjuste('${a.id}')">Excluir</button>` : ""}</td>
     </tr>`).join("")}</tbody>
-  </table>`;
+  </table></div>`;
 }
 
 /* ============================================================
-   12. INICIALIZAÇÃO
+   12. ANIMAÇÃO AO CLICAR OU TOCAR
+   Onda de luz que parte do ponto do toque em botões e itens do menu
+   ============================================================ */
+document.addEventListener("pointerdown", e => {
+  const alvo = e.target.closest("button");
+  if (!alvo || alvo.disabled) return;
+  const r = alvo.getBoundingClientRect();
+  const tamanho = Math.max(r.width, r.height) * 2;
+  const onda = document.createElement("span");
+  onda.className = "ripple";
+  onda.style.width = onda.style.height = tamanho + "px";
+  onda.style.left = (e.clientX - r.left - tamanho / 2) + "px";
+  onda.style.top = (e.clientY - r.top - tamanho / 2) + "px";
+  alvo.appendChild(onda);
+  onda.addEventListener("animationend", () => onda.remove());
+});
+
+/* ============================================================
+   13. INICIALIZAÇÃO
    ============================================================ */
 iniciar();
 </script>
