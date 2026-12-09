@@ -14,10 +14,10 @@
 :root{--papel:#f5efe3;--cartao:#fffcf5;--tinta:#2a2823;--suave:#6d685c;--terra:#b4532f;--musgo:#5d7f62;--musgo-claro:#d9e7d6;--ocre:#c99a2e;--verm:#a8322d;--linha:#2a2823;--borda:#cfc6b2}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;background:var(--papel);color:var(--tinta);line-height:1.45;min-height:100vh}
+body{margin:0;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;background:var(--papel);color:var(--tinta);line-height:1.45;min-height:100vh;display:flex;flex-direction:column}
 
 /* Cabeçalho */
-header{position:sticky;top:0;z-index:5;background:var(--tinta);color:var(--papel);padding:12px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:calc(12px + env(safe-area-inset-top))}
+header{position:sticky;top:0;z-index:5;background:var(--tinta);color:var(--papel);padding:12px 18px;padding-top:calc(12px + env(safe-area-inset-top));display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 header .marca{font-family:Georgia,serif;font-style:italic;font-size:21px;margin-right:auto}
 header .marca span{color:var(--ocre)}
 header .usuario{font-size:13px;color:var(--borda)}
@@ -27,7 +27,7 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:12px 18px
 nav::-webkit-scrollbar{display:none}
 
 /* Conteúdo */
-main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+main{flex:1;width:100%;max-width:1100px;margin:0 auto;padding:20px 16px 30px}
 h2{font-family:Georgia,serif;font-weight:400;font-size:28px;margin:0 0 16px}
 h3{font-family:Georgia,serif;font-weight:400;font-size:18px;margin:0 0 12px;border-bottom:1px dashed var(--borda);padding-bottom:6px}
 .card{background:var(--cartao);border:2px solid var(--linha);border-radius:14px;padding:18px;margin-bottom:18px;box-shadow:4px 4px 0 var(--linha);animation:surgir .35s ease both}
@@ -35,6 +35,7 @@ h3{font-family:Georgia,serif;font-weight:400;font-size:18px;margin:0 0 12px;bord
 label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--suave);font-weight:700;margin-bottom:4px}
 input,select{width:100%;min-height:44px;padding:9px 11px;border:2px solid var(--borda);border-radius:10px;font:inherit;font-size:16px;background:#fffdf8;color:var(--tinta);transition:border-color .2s, box-shadow .2s}
 input:focus,select:focus{outline:none;border-color:var(--terra);box-shadow:0 0 0 3px rgba(180,83,47,.18)}
+input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--terra)}
 
 /* Botões, com animação de clique e toque */
 button{position:relative;overflow:hidden;font:inherit;cursor:pointer;min-height:44px;border:2px solid var(--linha);border-radius:999px;padding:9px 18px;background:var(--terra);color:#fff;font-weight:700;box-shadow:3px 3px 0 var(--linha);margin:2px;transition:transform .12s ease, box-shadow .12s ease, background-color .2s ease}
@@ -44,10 +45,11 @@ button.sec{background:var(--cartao);color:var(--tinta)}
 button.sec:hover{background-color:#f1e9d6}
 button.perigo{background:var(--verm)}
 button.perigo:hover{background-color:#8f2823}
-button.nav{background:transparent;color:var(--papel);border-color:#5b574c;box-shadow:none;font-weight:400;min-height:40px;flex:0 0 auto}
+button.nav{background:transparent;color:var(--papel);border-color:#5b574c;box-shadow:none;font-weight:400;min-height:40px;flex:0 0 auto;margin:0}
 button.nav:hover{background-color:rgba(255,255,255,.08)}
 button.nav.ativo{background:var(--ocre);color:var(--tinta);border-color:var(--ocre);font-weight:700}
 button.nav:active{transform:scale(.96)}
+button.mini{min-height:32px;padding:4px 12px;font-size:13px;box-shadow:2px 2px 0 var(--linha)}
 button:disabled{opacity:.5;cursor:not-allowed}
 .ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);transform:scale(0);animation:onda .6s ease-out forwards;pointer-events:none}
 button.sec .ripple,button.nav .ripple{background:rgba(42,40,35,.18)}
@@ -57,16 +59,25 @@ button.sec .ripple,button.nav .ripple{background:rgba(42,40,35,.18)}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th{text-align:left;font-size:11px;text-transform:uppercase;color:var(--suave);padding:8px;border-bottom:2px solid var(--linha);white-space:nowrap}
 td{padding:8px;border-bottom:1px solid #e4dccb;vertical-align:middle}
+td.num,th.num{text-align:right;white-space:nowrap}
+tfoot td{font-weight:700;border-top:2px solid var(--linha);border-bottom:none}
 tbody tr{transition:background-color .2s}
 tbody tr:hover{background-color:#f6f0df}
 .pos{color:var(--musgo);font-weight:700}
 .neg{color:var(--verm);font-weight:700}
 .aviso{font-size:13px;color:var(--suave);margin:8px 0 0}
 .erro{color:var(--verm);font-weight:700}
+.sucesso{color:var(--musgo);font-weight:700;font-size:16px}
 .vazio{color:var(--suave);font-style:italic;text-align:center;padding:16px;border:2px dashed var(--borda);border-radius:12px}
 .badge{display:inline-block;padding:2px 9px;border-radius:999px;background:var(--musgo-claro);border:1px solid var(--musgo);font-size:12px;margin:2px}
+.badge.feriado{background:#f4d9cf;border-color:var(--terra)}
+.badge.f90{background:#f3e7c2;border-color:var(--ocre)}
+.badge.f100{background:#f4d9cf;border-color:var(--terra)}
 .acoes{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.comprovante{border:3px double var(--linha);padding:16px;border-radius:10px;background:#fff;font-family:"Courier New",monospace;font-size:14px;line-height:1.7;word-break:break-all}
+.resumo{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0}
+.caixa{flex:1 1 150px;background:#fff;border:2px solid var(--borda);border-radius:12px;padding:10px 12px}
+.caixa strong{display:block;font-family:Georgia,serif;font-weight:400;font-size:22px}
+.caixa small{font-size:11px;text-transform:uppercase;color:var(--suave);letter-spacing:.5px}
 #camera{width:100%;max-height:360px;background:#000;border-radius:12px;object-fit:cover}
 
 /* Janelas (modais) */
@@ -74,6 +85,10 @@ tbody tr:hover{background-color:#f6f0df}
 .modal.aberto{display:flex;animation:fundo .2s ease}
 .modal.aberto .card{animation:zoom .25s ease}
 .modal .card{max-width:440px;width:100%;margin:0;max-height:92vh;overflow:auto}
+
+/* Rodapé com a versão */
+footer#versao{text-align:center;font-size:12px;color:var(--suave);padding:16px 12px calc(16px + env(safe-area-inset-bottom));letter-spacing:.5px}
+footer#versao::before{content:"";display:block;width:60px;height:2px;margin:0 auto 10px;background:var(--borda);border-radius:2px}
 
 /* Barra de carregamento */
 #carregando{position:fixed;left:0;top:0;height:3px;width:100%;background:linear-gradient(90deg,transparent,var(--ocre),var(--terra),transparent);background-size:200% 100%;animation:barra 1s linear infinite;z-index:20}
@@ -88,7 +103,7 @@ tbody tr:hover{background-color:#f6f0df}
 
 /* Telas maiores (PC) */
 @media (min-width:900px){
-  main{padding:28px 24px 60px}
+  main{padding:28px 24px 30px}
   .card{padding:22px}
 }
 
@@ -97,7 +112,7 @@ tbody tr:hover{background-color:#f6f0df}
   header{padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top))}
   header .marca{font-size:19px}
   nav{flex-wrap:nowrap;justify-content:flex-start;padding:10px 12px}
-  main{padding:14px 12px calc(40px + env(safe-area-inset-bottom))}
+  main{padding:14px 12px 24px}
   h2{font-size:23px}
   .card{padding:14px;border-radius:12px}
   .modal{align-items:flex-end;padding:0}
@@ -112,11 +127,13 @@ tbody tr:hover{background-color:#f6f0df}
 
 /* Impressão */
 @media print{
-  header,nav,.nao-imprimir{display:none!important}
+  header,nav,footer,.nao-imprimir{display:none!important}
   main{padding:0}
   .card{box-shadow:none;border:none;animation:none}
   body *{visibility:hidden}
   #modal-qrgerado.aberto, #modal-qrgerado.aberto *{visibility:visible}
+  #area-impressao, #area-impressao *{visibility:visible}
+  #area-impressao{position:absolute;left:0;top:0;width:100%}
   #modal-qrgerado.aberto{position:absolute;left:0;top:0;background:none}
   #modal-qrgerado .card{box-shadow:none;border:none}
 }
@@ -137,6 +154,7 @@ tbody tr:hover{background-color:#f6f0df}
 <div id="carregando" class="oculto"></div>
 <nav id="menu" class="nao-imprimir oculto"></nav>
 <main id="conteudo"></main>
+<footer id="versao"></footer>
 
 <!-- Leitor de QR code -->
 <div class="modal" id="modal-qr">
@@ -167,12 +185,25 @@ tbody tr:hover{background-color:#f6f0df}
    ============================================================ */
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
+// Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
+const VERSAO = "v1.002#08/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 const ORDEM = ["entrada", "saida_intervalo", "retorno", "saida"];
 const ROTULO = { entrada: "E", saida_intervalo: "SI", retorno: "RI", saida: "S" };
 const NOME_TIPO = { entrada: "Entrada", saida_intervalo: "Saída para intervalo", retorno: "Retorno do intervalo", saida: "Saída final" };
-const JORNADA_PADRAO = { entrada: "08:00", saidaIntervalo: "12:00", retornoIntervalo: "13:00", saida: "17:00", diasTrabalho: 6 };
+const FAIXA_NOME = { f50: "50%", f90: "90%", f100: "100%" };
+const NOME_DIA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0];
+const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+const JORNADA_PADRAO = {
+  1: { entrada: "08:00", saidaIntervalo: "12:00", retornoIntervalo: "13:00", saida: "17:00" },
+  2: { entrada: "08:00", saidaIntervalo: "12:00", retornoIntervalo: "13:00", saida: "17:00" },
+  3: { entrada: "08:00", saidaIntervalo: "12:00", retornoIntervalo: "13:00", saida: "17:00" },
+  4: { entrada: "08:00", saidaIntervalo: "12:00", retornoIntervalo: "13:00", saida: "17:00" },
+  5: { entrada: "08:00", saidaIntervalo: "12:00", retornoIntervalo: "13:00", saida: "17:00" },
+  6: { entrada: "08:00", saidaIntervalo: "", retornoIntervalo: "", saida: "12:00" }
+};
 
 /* ============================================================
    2. UTILITÁRIOS
@@ -183,8 +214,11 @@ let sessao = JSON.parse(localStorage.getItem(CHAVE_SESSAO) || "null");
 let eu = null;
 let colabEdit = null;
 let obraEdit = null;
+let feriadoEdit = null;
 let colabsCache = [];
 let obrasCache = [];
+let feriadosCache = [];
+let relatorioAtual = null;
 let streamCam = null;
 let lendo = false;
 let qrLido = null;
@@ -209,8 +243,19 @@ function fhoras(min) {
   const a = Math.abs(Math.round(min || 0));
   return `${sinal}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`;
 }
-function opcaoColab(c) {
-  return `<option value="${escapar(c.matricula)}">${escapar(c.matricula)} - ${escapar(c.nome)}</option>`;
+function fmoeda(v) {
+  return "R$ " + Number(v || 0).toFixed(2).replace(".", ",");
+}
+function fnum(v) {
+  return Number(v || 0).toFixed(2).replace(".", ",");
+}
+function mesNome(mes) {
+  const [a, m] = mes.split("-");
+  return `${MESES[Number(m) - 1]} de ${a}`;
+}
+function opcaoColab(todos = false) {
+  const inicio = todos ? `<option value="todos">Todos os funcionários</option>` : "";
+  return inicio + colabsCache.map(c => `<option value="${escapar(c.matricula)}">${escapar(c.matricula)} - ${escapar(c.nome)}</option>`).join("");
 }
 function fecharModal(id) { $(id).classList.remove("aberto"); }
 function mostrarErro(e) {
@@ -219,6 +264,14 @@ function mostrarErro(e) {
 function marcarCarregando(delta) {
   pendentes = Math.max(0, pendentes + delta);
   $("carregando").classList.toggle("oculto", pendentes === 0);
+}
+function baixarCSV(nome, linhas) {
+  const csv = "\ufeff" + linhas.map(l => l.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = nome;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 /* ============================================================
@@ -282,6 +335,7 @@ function comprimirFoto(arquivo) {
    4. ENTRADA, SESSÃO E MENU
    ============================================================ */
 async function iniciar() {
+  $("versao").textContent = VERSAO;
   if (!sessao) return telaLogin();
   try {
     eu = (await api("eu")).eu;
@@ -333,6 +387,8 @@ const TELAS = {
   obras: telaObras,
   marcacoes: telaMarcacoes,
   banco: telaBanco,
+  feriados: telaFeriados,
+  relatorios: telaRelatorios,
   ponto: telaPonto,
   meus: telaMeus
 };
@@ -341,7 +397,7 @@ function montarMenu() {
   $("usuario").textContent = `${eu.nome} · ${eu.perfil === "rh" ? "RH" : "Funcionário"}`;
   $("btn-sair").classList.remove("oculto");
   const abas = eu.perfil === "rh"
-    ? [["colaboradores", "Colaboradores"], ["obras", "Obras e QR"], ["marcacoes", "Marcações"], ["banco", "Banco e espelho"]]
+    ? [["colaboradores", "Colaboradores"], ["obras", "Obras e QR"], ["marcacoes", "Marcações"], ["banco", "Banco e espelho"], ["feriados", "Feriados"], ["relatorios", "Relatórios"]]
     : [["ponto", "Registro de ponto"], ["meus", "Meus registros"]];
   $("menu").innerHTML = abas.map(([k, t]) => `<button class="nav" data-aba="${k}" onclick="ir('${k}')">${t}</button>`).join("");
   $("menu").classList.remove("oculto");
@@ -361,8 +417,7 @@ async function telaPonto() {
   conteudo.innerHTML = `
     <h2>Registro de ponto</h2>
     <div id="p-status"></div>
-    <div class="card" id="p-acao"></div>
-    <div class="card oculto" id="p-comp"></div>`;
+    <div class="card" id="p-acao"></div>`;
   await atualizarStatusPonto();
 }
 
@@ -481,32 +536,12 @@ async function registrarPonto(qr, foto) {
   $("qr-status").textContent = "Obtendo localização...";
   const coords = await obterLocal();
   $("qr-status").textContent = "Registrando...";
-  const comp = await api("pontoRegistrar", {
+  const reg = await api("pontoRegistrar", {
     qr, foto, lat: coords.latitude, lng: coords.longitude, precisao: coords.accuracy
   });
   fecharModal("modal-qr");
-  mostrarComprovante(comp);
   await atualizarStatusPonto();
-}
-
-function mostrarComprovante(c) {
-  const box = $("p-comp");
-  box.classList.remove("oculto");
-  box.style.animation = "none";
-  box.offsetHeight; // reinicia a animação
-  box.style.animation = "";
-  box.innerHTML = `
-    <h3>Comprovante de registro</h3>
-    <div class="comprovante">
-      Nº ${escapar(c.numero)}<br>
-      ${escapar(c.tipo)}<br>
-      Data: ${fdata(c.data)} às ${escapar(c.hora)}<br>
-      Obra: ${escapar(c.obra)}<br>
-      Distância da obra: ${c.distancia} m<br>
-      Código de validação: ${escapar(c.codigo)}<br>
-      Emitido em: ${escapar(c.emitidoEm)}
-    </div>
-    <p class="aviso">Guarde este comprovante. O código de validação identifica este registro.</p>`;
+  $("p-acao").innerHTML = `<p class="sucesso">✔ ${escapar(reg.tipo)} registrada às ${escapar(reg.hora)}</p>`;
 }
 
 /* ============================================================
@@ -525,16 +560,44 @@ async function telaMeus() {
 
 async function carregarMeus() {
   const r = await api("bancoMes", { mes: $("mm-mes").value });
-  $("mm-area").innerHTML = resumoBanco(r) + tabelaDias(r, false) + tabelaAjustes(r, false);
+  $("mm-area").innerHTML = blocoResumo(r, false) + tabelaDias(r, false) + tabelaAjustes(r, false);
 }
 
 /* ============================================================
    7. RH - COLABORADORES
    ============================================================ */
+function linhasJornada(jornadaDias) {
+  return ORDEM_DIAS.map(d => {
+    const x = jornadaDias[d];
+    const on = !!x;
+    const v = x || JORNADA_PADRAO[d] || { entrada: "08:00", saidaIntervalo: "", retornoIntervalo: "", saida: "17:00" };
+    return `<tr>
+      <td><label style="margin:0;text-transform:none;font-size:14px;color:var(--tinta)"><input type="checkbox" id="j${d}-on" ${on ? "checked" : ""}> ${NOME_DIA[d]}</label></td>
+      <td><input type="time" id="j${d}-ent" value="${v.entrada || ""}"></td>
+      <td><input type="time" id="j${d}-sint" value="${v.saidaIntervalo || ""}"></td>
+      <td><input type="time" id="j${d}-rint" value="${v.retornoIntervalo || ""}"></td>
+      <td><input type="time" id="j${d}-sai" value="${v.saida || ""}"></td>
+    </tr>`;
+  }).join("");
+}
+
+function lerJornadaForm() {
+  const jornada = {};
+  for (let d = 0; d <= 6; d++) {
+    jornada[d] = {
+      trabalha: $(`j${d}-on`).checked,
+      entrada: $(`j${d}-ent`).value,
+      saidaIntervalo: $(`j${d}-sint`).value,
+      retornoIntervalo: $(`j${d}-rint`).value,
+      saida: $(`j${d}-sai`).value
+    };
+  }
+  return jornada;
+}
+
 async function telaColaboradores() {
   colabsCache = await api("colaboradoresListar");
-  const c = colabEdit || { jornada: JORNADA_PADRAO, perfil: "colaborador", ativo: true };
-  const j = c.jornada || JORNADA_PADRAO;
+  const c = colabEdit || { jornada: { dias: JORNADA_PADRAO }, perfil: "colaborador", ativo: true, salario: "" };
   const editando = !!colabEdit;
 
   conteudo.innerHTML = `
@@ -546,6 +609,7 @@ async function telaColaboradores() {
         <div><label>Nome</label><input id="c-nome" value="${escapar(c.nome)}"></div>
         <div><label>Cargo</label><input id="c-cargo" value="${escapar(c.cargo)}"></div>
         <div><label>Departamento</label><input id="c-dep" value="${escapar(c.departamento)}"></div>
+        <div><label>Salário (R$)</label><input id="c-sal" type="number" step="0.01" min="0" value="${c.salario ?? ""}"></div>
         <div><label>Admissão</label><input id="c-adm" type="date" value="${escapar(c.admissao || "")}"></div>
         <div><label>Perfil</label>
           <select id="c-perfil">
@@ -559,11 +623,13 @@ async function telaColaboradores() {
             <option value="1" ${c.ativo !== false ? "selected" : ""}>Ativo</option>
             <option value="0" ${c.ativo === false ? "selected" : ""}>Inativo</option>
           </select></div>
-        <div><label>Entrada</label><input id="c-ent" type="time" value="${j.entrada}"></div>
-        <div><label>Saída p/ intervalo</label><input id="c-sint" type="time" value="${j.saidaIntervalo}"></div>
-        <div><label>Retorno do intervalo</label><input id="c-rint" type="time" value="${j.retornoIntervalo}"></div>
-        <div><label>Saída final</label><input id="c-sai" type="time" value="${j.saida}"></div>
       </div>
+      <h3 style="margin-top:18px">Jornada por dia da semana</h3>
+      <p class="aviso">Marque só os dias em que a pessoa trabalha. Dia sem marcação é folga, e trabalhar nele gera hora extra.</p>
+      <div class="tab"><table>
+        <thead><tr><th>Dia</th><th>Entrada</th><th>Saída almoço</th><th>Volta almoço</th><th>Saída</th></tr></thead>
+        <tbody>${linhasJornada((c.jornada && c.jornada.dias) || JORNADA_PADRAO)}</tbody>
+      </table></div>
       <div class="acoes">
         <button onclick="salvarColaborador()">Salvar</button>
         ${editando ? `<button class="sec" onclick="cancelarColaborador()">Cancelar</button>` : ""}
@@ -574,14 +640,15 @@ async function telaColaboradores() {
       <h3>Lista</h3>
       ${colabsCache.length ? `
         <div class="tab"><table>
-          <thead><tr><th>Matrícula</th><th>Nome</th><th>Departamento</th><th>Perfil</th><th>Situação</th><th></th></tr></thead>
+          <thead><tr><th>Matrícula</th><th>Nome</th><th>Departamento</th><th class="num">Salário</th><th>Perfil</th><th>Situação</th><th></th></tr></thead>
           <tbody>${colabsCache.map(x => `<tr>
             <td>${escapar(x.matricula)}</td>
             <td>${escapar(x.nome)}</td>
             <td>${escapar(x.departamento)}</td>
+            <td class="num">${fmoeda(x.salario)}</td>
             <td>${x.perfil === "rh" ? "RH" : "Funcionário"}</td>
             <td>${x.ativo ? "Ativo" : "Inativo"}</td>
-            <td><button class="sec" onclick="editarColaborador('${escapar(x.matricula)}')">Editar</button></td>
+            <td><button class="sec mini" onclick="editarColaborador('${escapar(x.matricula)}')">Editar</button></td>
           </tr>`).join("")}</tbody>
         </table></div>` : `<p class="vazio">Nenhum colaborador cadastrado.</p>`}
     </div>`;
@@ -606,17 +673,12 @@ async function salvarColaborador() {
       nome: $("c-nome").value,
       cargo: $("c-cargo").value,
       departamento: $("c-dep").value,
+      salario: $("c-sal").value,
       admissao: $("c-adm").value,
       perfil: $("c-perfil").value,
       senha: $("c-senha").value,
       ativo: $("c-ativo").value === "1",
-      jornada: {
-        entrada: $("c-ent").value,
-        saidaIntervalo: $("c-sint").value,
-        retornoIntervalo: $("c-rint").value,
-        saida: $("c-sai").value,
-        diasTrabalho: 6
-      }
+      jornada: lerJornadaForm()
     });
     colabEdit = null;
     telaColaboradores();
@@ -668,8 +730,8 @@ async function telaObras() {
             <td>${x.raio} m</td>
             <td>${x.ativa ? "Ativa" : "Inativa"}</td>
             <td>
-              <button class="sec" onclick="editarObra('${x.id}')">Editar</button>
-              <button onclick="mostrarQR('${x.id}')">QR code</button>
+              <button class="sec mini" onclick="editarObra('${x.id}')">Editar</button>
+              <button class="mini" onclick="mostrarQR('${x.id}')">QR code</button>
             </td>
           </tr>`).join("")}</tbody>
         </table></div>` : `<p class="vazio">Nenhuma obra cadastrada.</p>`}
@@ -739,7 +801,7 @@ async function telaMarcacoes() {
     <div class="card nao-imprimir">
       <div class="grid">
         <div><label>Colaborador</label>
-          <select id="m-colab" onchange="carregarMarcacoes()">${colabsCache.map(opcaoColab).join("")}</select></div>
+          <select id="m-colab" onchange="carregarMarcacoes()">${opcaoColab()}</select></div>
         <div><label>Mês</label>
           <input id="m-mes" type="month" value="${mesAtual()}" onchange="carregarMarcacoes()"></div>
       </div>
@@ -763,7 +825,7 @@ async function telaMarcacoes() {
 
 async function carregarMarcacoes() {
   const r = await api("bancoMes", { matricula: $("m-colab").value, mes: $("m-mes").value });
-  $("m-area").innerHTML = resumoBanco(r) + tabelaDias(r, true);
+  $("m-area").innerHTML = blocoResumo(r, true) + tabelaDias(r, true);
 }
 
 async function incluirMarcacao() {
@@ -794,7 +856,7 @@ async function excluirMarcacao(id) {
 }
 
 /* ============================================================
-   10. RH - BANCO DE HORAS E ESPELHO
+   10. RH - BANCO DE HORAS, DESTINO E ESPELHO
    ============================================================ */
 async function telaBanco() {
   colabsCache = await api("colaboradoresListar");
@@ -803,7 +865,7 @@ async function telaBanco() {
     <div class="card nao-imprimir">
       <div class="grid">
         <div><label>Colaborador</label>
-          <select id="b-colab" onchange="carregarBanco()">${colabsCache.map(opcaoColab).join("")}</select></div>
+          <select id="b-colab" onchange="carregarBanco()">${opcaoColab()}</select></div>
         <div><label>Mês</label>
           <input id="b-mes" type="month" value="${mesAtual()}" onchange="carregarBanco()"></div>
       </div>
@@ -827,8 +889,30 @@ async function telaBanco() {
 }
 
 async function carregarBanco() {
-  const r = await api("bancoMes", { matricula: $("b-colab").value, mes: $("b-mes").value });
-  $("b-area").innerHTML = resumoBanco(r) + tabelaDias(r, true) + tabelaAjustes(r, true);
+  const matricula = $("b-colab").value;
+  const mes = $("b-mes").value;
+  const r = await api("bancoMes", { matricula, mes });
+  $("b-area").innerHTML = `
+    ${blocoResumo(r, true)}
+    <div class="acoes nao-imprimir">
+      <label style="margin:0">Destino das horas extras deste mês:</label>
+      <select id="dest-sel" style="width:auto;min-width:200px">
+        <option value="pagamento" ${r.resumoMes.destino === "pagamento" ? "selected" : ""}>Pagamento</option>
+        <option value="banco" ${r.resumoMes.destino === "banco" ? "selected" : ""}>Banco de horas</option>
+      </select>
+      <button class="sec mini" onclick="salvarDestino('${escapar(matricula)}','${mes}')">Salvar destino</button>
+    </div>
+    ${tabelaDias(r, true)}
+    ${tabelaAjustes(r, true)}`;
+}
+
+async function salvarDestino(matricula, mes) {
+  try {
+    await api("destinoSalvar", { matricula, mes, destino: $("dest-sel").value });
+    await carregarBanco();
+  } catch (e) {
+    alert(e.message);
+  }
 }
 
 async function registrarAjuste() {
@@ -859,32 +943,212 @@ async function excluirAjuste(id) {
 }
 
 /* ============================================================
-   11. TABELAS COMPARTILHADAS
+   11. RH - FERIADOS (inclui, edita e exclui, inclusive os iniciais)
    ============================================================ */
-function resumoBanco(r) {
+async function telaFeriados() {
+  feriadosCache = await api("feriadosListar");
+  const f = feriadoEdit || { data: "", nome: "" };
+  const editando = !!feriadoEdit;
+  conteudo.innerHTML = `
+    <h2>Feriados</h2>
+    <div class="card">
+      <h3>${editando ? "Editar feriado" : "Novo feriado"}</h3>
+      <div class="grid">
+        <div><label>Data</label><input id="fe-data" type="date" value="${f.data}"></div>
+        <div><label>Nome</label><input id="fe-nome" value="${escapar(f.nome)}" placeholder="Ex.: Aniversário de Barreiras"></div>
+      </div>
+      <div class="acoes">
+        <button onclick="salvarFeriado()">Salvar</button>
+        ${editando ? `<button class="sec" onclick="cancelarFeriado()">Cancelar</button>` : ""}
+      </div>
+      <p class="erro" id="fe-erro"></p>
+      <p class="aviso">Os feriados iniciais podem ser editados ou excluídos. Feriado municipal (ex.: de Barreiras) deve ser incluído aqui pelo RH.</p>
+    </div>
+    <div class="card">
+      <h3>Lista de feriados</h3>
+      ${feriadosCache.length ? `
+        <div class="tab"><table>
+          <thead><tr><th>Data</th><th>Nome</th><th>Origem</th><th></th></tr></thead>
+          <tbody>${feriadosCache.map(x => `<tr>
+            <td>${fdata(x.data)}</td>
+            <td>${escapar(x.nome)}</td>
+            <td>${x.origem === "base" ? "Inicial" : "Incluído pelo RH"}</td>
+            <td>
+              <button class="sec mini" onclick="editarFeriado('${x.id}')">Editar</button>
+              <button class="perigo mini" onclick="excluirFeriado('${x.id}')">Excluir</button>
+            </td>
+          </tr>`).join("")}</tbody>
+        </table></div>` : `<p class="vazio">Nenhum feriado cadastrado.</p>`}
+    </div>`;
+}
+
+function editarFeriado(id) {
+  feriadoEdit = feriadosCache.find(f => f.id === id) || null;
+  telaFeriados().catch(mostrarErro);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function cancelarFeriado() {
+  feriadoEdit = null;
+  telaFeriados().catch(mostrarErro);
+}
+
+async function salvarFeriado() {
+  try {
+    await api("feriadoSalvar", {
+      id: feriadoEdit ? feriadoEdit.id : undefined,
+      data: $("fe-data").value,
+      nome: $("fe-nome").value
+    });
+    feriadoEdit = null;
+    telaFeriados();
+  } catch (e) {
+    $("fe-erro").textContent = e.message;
+  }
+}
+
+async function excluirFeriado(id) {
+  if (!confirm("Excluir este feriado? A data passa a ser calculada como dia normal.")) return;
+  try {
+    await api("feriadoExcluir", { id });
+    telaFeriados();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+/* ============================================================
+   12. RH - RELATÓRIOS (pontos e horas, por funcionário ou todos)
+   ============================================================ */
+async function telaRelatorios() {
+  colabsCache = await api("colaboradoresListar");
+  relatorioAtual = null;
+  conteudo.innerHTML = `
+    <h2>Relatórios</h2>
+    <div class="card nao-imprimir">
+      <div class="grid">
+        <div><label>Funcionário</label>
+          <select id="r-colab">${opcaoColab(true)}</select></div>
+        <div><label>Mês de referência</label>
+          <input id="r-mes" type="month" value="${mesAtual()}"></div>
+        <div><label>Tipo de relatório</label>
+          <select id="r-tipo">
+            <option value="horas">Horas e valores do mês</option>
+            <option value="pontos">Pontos dia a dia</option>
+          </select></div>
+      </div>
+      <div class="acoes">
+        <button onclick="gerarRelatorio()">Gerar relatório</button>
+        <button class="sec" onclick="window.print()">Imprimir</button>
+        <button class="sec" onclick="exportarRelatorio()">Exportar planilha (CSV)</button>
+      </div>
+      <p class="erro" id="r-erro"></p>
+    </div>
+    <div class="card" id="area-impressao"><p class="vazio">Escolha os filtros e clique em Gerar relatório.</p></div>`;
+}
+
+async function gerarRelatorio() {
+  try {
+    const tipo = $("r-tipo").value;
+    const mes = $("r-mes").value;
+    const matricula = $("r-colab").value;
+    const lista = await api(tipo === "horas" ? "relatorioHoras" : "relatorioPontos", { matricula, mes });
+    relatorioAtual = tipo === "horas" ? montarRelatorioHoras(lista, mes) : montarRelatorioPontos(lista, mes);
+    $("area-impressao").innerHTML = relatorioAtual.html;
+    $("r-erro").textContent = "";
+  } catch (e) {
+    $("r-erro").textContent = e.message;
+  }
+}
+
+function montarRelatorioHoras(lista, mes) {
+  const cabecalho = ["Matrícula", "Nome", "Departamento", "Horas 50%", "Horas 90%", "Horas 100%", "Destino", "Valor a pagar", "Banco do mês (h)"];
+  const colNum = [3, 4, 5, 7, 8];
+  const linhas = lista.map(x => {
+    const r = x.resumo;
+    return [
+      x.colaborador.matricula, x.colaborador.nome, x.colaborador.departamento,
+      fhoras(r.minutos50), fhoras(r.minutos90), fhoras(r.minutos100),
+      r.destino === "banco" ? "Banco" : "Pagamento",
+      fnum(r.valorPagar), fhoras(x.saldoMes)
+    ];
+  });
+  const totalPagar = lista.reduce((s, x) => s + x.resumo.valorPagar, 0);
+  const html = `
+    <h3>Relatório de horas · ${mesNome(mes)}</h3>
+    <div class="tab"><table>
+      <thead><tr>${cabecalho.map((c, i) => `<th class="${colNum.includes(i) ? "num" : ""}">${c}</th>`).join("")}</tr></thead>
+      <tbody>${linhas.map(l => `<tr>${l.map((c, i) => `<td class="${colNum.includes(i) ? "num" : ""}">${escapar(c)}</td>`).join("")}</tr>`).join("")}</tbody>
+      <tfoot><tr><td colspan="7">Total a pagar no mês</td><td class="num">${fmoeda(totalPagar)}</td><td></td></tr></tfoot>
+    </table></div>
+    <p class="aviso">Horas extras a 50% = 1,5×; 90% = 1,9×; 100% = 2×. Valores arredondados para cima por faixa. Valor/hora = salário ÷ divisor (jornada semanal × 5).</p>`;
+  return { tipo: "horas", mes, cabecalho, linhas, html };
+}
+
+function montarRelatorioPontos(lista, mes) {
+  const cabecalho = ["Matrícula", "Nome", "Data", "Dia", "Marcações", "Trabalhado", "Previsto", "Extra", "Faixa", "Saldo"];
+  const colNum = [5, 6, 7, 9];
+  const linhas = [];
+  lista.forEach(x => {
+    x.dias.forEach(d => {
+      linhas.push([
+        x.colaborador.matricula, x.colaborador.nome, fdata(d.data),
+        NOME_DIA[d.dow] + (d.feriado ? " (feriado)" : ""),
+        d.marcas.map(m => `${m.hora} ${ROTULO[m.tipo]}`).join(" | "),
+        fhoras(d.trabalhado), fhoras(d.previsto), fhoras(d.extraMin),
+        d.faixa ? FAIXA_NOME[d.faixa] : "", d.incompleto ? "incompleto" : fhoras(d.saldo)
+      ]);
+    });
+  });
+  const html = `
+    <h3>Relatório de pontos · ${mesNome(mes)}</h3>
+    ${linhas.length ? `<div class="tab"><table>
+      <thead><tr>${cabecalho.map((c, i) => `<th class="${colNum.includes(i) ? "num" : ""}">${c}</th>`).join("")}</tr></thead>
+      <tbody>${linhas.map(l => `<tr>${l.map((c, i) => `<td class="${colNum.includes(i) ? "num" : ""}">${escapar(c)}</td>`).join("")}</tr>`).join("")}</tbody>
+    </table></div>` : `<p class="vazio">Nenhum ponto registrado neste mês.</p>`}`;
+  return { tipo: "pontos", mes, cabecalho, linhas, html };
+}
+
+function exportarRelatorio() {
+  if (!relatorioAtual) { $("r-erro").textContent = "Gere o relatório antes de exportar."; return; }
+  baixarCSV(`relatorio-${relatorioAtual.tipo}-${relatorioAtual.mes}.csv`, [relatorioAtual.cabecalho, ...relatorioAtual.linhas]);
+}
+
+/* ============================================================
+   13. TABELAS E BLOCOS COMPARTILHADOS
+   ============================================================ */
+function blocoResumo(r, rh) {
+  const res = r.resumoMes || {};
   return `
     <p><strong>${escapar(r.colaborador.nome)}</strong> · Matrícula ${escapar(r.colaborador.matricula)}
-      · ${escapar(r.colaborador.departamento)}</p>
-    <p>Saldo do mês: <span class="${r.saldoMes >= 0 ? "pos" : "neg"}">${fhoras(r.saldoMes)}</span>
-      &nbsp;·&nbsp; Saldo total do banco: <span class="${r.saldoTotal >= 0 ? "pos" : "neg"}">${fhoras(r.saldoTotal)}</span></p>`;
+      · ${escapar(r.colaborador.departamento)} · ${mesNome(r.mes)}</p>
+    <div class="resumo">
+      <div class="caixa"><small>Extra 50%</small><strong>${fhoras(res.minutos50)}</strong></div>
+      <div class="caixa"><small>Extra 90%</small><strong>${fhoras(res.minutos90)}</strong></div>
+      <div class="caixa"><small>Extra 100%</small><strong>${fhoras(res.minutos100)}</strong></div>
+      <div class="caixa"><small>Saldo do mês</small><strong class="${r.saldoMes >= 0 ? "pos" : "neg"}">${fhoras(r.saldoMes)}</strong></div>
+      <div class="caixa"><small>Banco total</small><strong class="${r.saldoTotal >= 0 ? "pos" : "neg"}">${fhoras(r.saldoTotal)}</strong></div>
+      ${rh ? `<div class="caixa"><small>Valor a pagar</small><strong>${fmoeda(res.valorPagar)}</strong></div>` : ""}
+    </div>
+    ${res.destino ? `<p class="aviso">Destino das extras neste mês: ${res.destino === "banco" ? "banco de horas" : "pagamento"}</p>` : ""}`;
 }
 
 function tabelaDias(r, rh) {
   if (!r.dias.length) return `<p class="vazio">Nenhuma marcação neste mês.</p>`;
   return `<div class="tab"><table>
-    <thead><tr><th>Data</th><th>Marcações</th><th>Trabalhado</th><th>Previsto</th><th>Saldo</th></tr></thead>
+    <thead><tr><th>Data</th><th>Marcações</th><th class="num">Trabalhado</th><th class="num">Previsto</th><th class="num">Extra</th><th class="num">Saldo</th></tr></thead>
     <tbody>${r.dias.map(d => `<tr>
-      <td>${fdata(d.data)}</td>
+      <td>${fdata(d.data)} <span class="aviso" style="margin:0">${NOME_DIA[d.dow].slice(0, 3)}</span>
+        ${d.feriado ? `<span class="badge feriado">feriado</span>` : ""}</td>
       <td>${d.marcas.map(m => `
         <span class="badge">${m.hora} ${ROTULO[m.tipo]}
           ${rh ? `<a href="#" class="nao-imprimir" onclick="event.preventDefault();excluirMarcacao('${m.id}')">×</a>` : ""}
           ${rh && m.fotoUrl ? `<a href="${escapar(m.fotoUrl)}" target="_blank" class="nao-imprimir">foto</a>` : ""}
-        </span>`).join(" ")}
-        ${!rh ? `<div class="aviso">${d.marcas.map(m => `${m.hora} ${escapar(m.codigo)}`).join(" · ")}</div>` : ""}
-      </td>
-      <td>${fhoras(d.trabalhado)}</td>
-      <td>${fhoras(d.previsto)}</td>
-      <td class="${(d.saldo ?? 0) >= 0 ? "pos" : "neg"}">${d.incompleto ? `<span class="badge">incompleto</span>` : fhoras(d.saldo)}</td>
+        </span>`).join(" ")}</td>
+      <td class="num">${fhoras(d.trabalhado)}</td>
+      <td class="num">${fhoras(d.previsto)}</td>
+      <td class="num">${d.extraMin > 0 ? `${fhoras(d.extraMin)} <span class="badge ${d.faixa}">${FAIXA_NOME[d.faixa]}</span>` : "—"}</td>
+      <td class="num">${d.incompleto ? `<span class="badge">incompleto</span>` : `<span class="${d.saldo >= 0 ? "pos" : "neg"}">${fhoras(d.saldo)}</span>`}</td>
     </tr>`).join("")}</tbody>
   </table></div>`;
 }
@@ -893,19 +1157,19 @@ function tabelaAjustes(r, rh) {
   if (!r.ajustes.length) return `<p class="aviso">Nenhum ajuste no período.</p>`;
   return `<h3 style="margin-top:18px">Ajustes manuais</h3>
   <div class="tab"><table>
-    <thead><tr><th>Data</th><th>Motivo</th><th>Horas</th><th></th></tr></thead>
+    <thead><tr><th>Data</th><th>Motivo</th><th class="num">Horas</th><th></th></tr></thead>
     <tbody>${r.ajustes.map(a => `<tr>
       <td>${fdata(a.data)}</td>
       <td>${escapar(a.motivo)}</td>
-      <td class="${a.horas >= 0 ? "pos" : "neg"}">${fhoras(a.horas)}</td>
-      <td>${rh ? `<button class="perigo nao-imprimir" onclick="excluirAjuste('${a.id}')">Excluir</button>` : ""}</td>
+      <td class="num ${a.horas >= 0 ? "pos" : "neg"}">${fhoras(a.horas)}</td>
+      <td>${rh ? `<button class="perigo mini nao-imprimir" onclick="excluirAjuste('${a.id}')">Excluir</button>` : ""}</td>
     </tr>`).join("")}</tbody>
   </table></div>`;
 }
 
 /* ============================================================
-   12. ANIMAÇÃO AO CLICAR OU TOCAR
-   Onda de luz que parte do ponto do toque em botões e itens do menu
+   14. ANIMAÇÃO AO CLICAR OU TOCAR
+   Onda de luz que parte do ponto do toque em botões
    ============================================================ */
 document.addEventListener("pointerdown", e => {
   const alvo = e.target.closest("button");
@@ -922,7 +1186,7 @@ document.addEventListener("pointerdown", e => {
 });
 
 /* ============================================================
-   13. INICIALIZAÇÃO
+   15. INICIALIZAÇÃO
    ============================================================ */
 iniciar();
 </script>
