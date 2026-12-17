@@ -3,7 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2a2823">
+<meta name="theme-color" content="#0d1219">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="RHCONTROL">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-512.png">
 <title>RHCONTROL</title>
 <link rel="preconnect" href="https://script.google.com">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -142,6 +147,26 @@ footer#versao::before{content:"";display:block;width:60px;height:2px;margin:0 au
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* ===== Tema dark v1.003 ===== */
+:root{color-scheme:dark;--papel:#0d1219;--cartao:#151c27;--tinta:#e7ebf1;--suave:#97a1b1;--terra:#f29a1f;--musgo:#34d399;--musgo-claro:#12372b;--ocre:#f5a623;--verm:#ef4444;--linha:#2b3547;--borda:#2b3547}
+body{background:var(--papel);color:var(--tinta)}
+header{background:#080b11;color:#e7ebf1}
+header .usuario{color:var(--suave)}
+nav{background:#0f1520;border-bottom:1px solid #1f2836}
+.card{box-shadow:4px 4px 0 #05070b}
+input,select{background:#0f1520;color:var(--tinta);border-color:#2b3547}
+input::placeholder{color:#5b6679}
+input:focus,select:focus{border-color:var(--terra)}
+button{color:#111}
+button.sec{background:#1a2230;color:var(--tinta);border-color:#2b3547}
+button.sec:hover{background-color:#222c3c}
+button.perigo{color:#fff}
+button.nav{color:var(--tinta);border-color:#2b3547}
+button.nav:hover{background-color:rgba(255,255,255,.08)}
+button.nav.ativo{color:#111}
+button.sec .ripple,button.nav .ripple{background:rgba(255,255,255,.12)}
+tbody tr:hover{background-color:#1a2231}
 </style>
 </head>
 <body>
@@ -149,6 +174,7 @@ footer#versao::before{content:"";display:block;width:60px;height:2px;margin:0 au
 <header>
   <div class="marca">RH<span>CONTROL</span></div>
   <div class="usuario" id="usuario"></div>
+  <button class="mini nao-imprimir oculto" id="btn-instalar" onclick="instalarApp()">Instalar app</button>
   <button class="sec nao-imprimir oculto" id="btn-sair" onclick="sair()">Sair</button>
 </header>
 <div id="carregando" class="oculto"></div>
@@ -186,7 +212,7 @@ footer#versao::before{content:"";display:block;width:60px;height:2px;margin:0 au
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 // Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
-const VERSAO = "v1.002#08/12/26";
+const VERSAO = "v1.003#16/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 const ORDEM = ["entrada", "saida_intervalo", "retorno", "saida"];
@@ -1189,6 +1215,52 @@ document.addEventListener("pointerdown", e => {
    15. INICIALIZAÇÃO
    ============================================================ */
 iniciar();
+</script>
+<script>
+/* ===== Instalação do app (PWA) ===== */
+let eventoInstalar = null;
+
+function estaInstalado() {
+  return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+}
+
+function mostrarBotaoInstalar(mostrar) {
+  const b = document.getElementById("btn-instalar");
+  if (b) b.classList.toggle("oculto", !mostrar);
+}
+
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  eventoInstalar = e;
+  mostrarBotaoInstalar(!estaInstalado());
+});
+
+window.addEventListener("appinstalled", () => {
+  eventoInstalar = null;
+  mostrarBotaoInstalar(false);
+});
+
+async function instalarApp() {
+  if (eventoInstalar) {
+    eventoInstalar.prompt();
+    const escolha = await eventoInstalar.userChoice;
+    if (escolha.outcome === "accepted") mostrarBotaoInstalar(false);
+    eventoInstalar = null;
+    return;
+  }
+  // iPhone e iPad não têm o prompt automático: explica o passo manual
+  alert("No iPhone: toque em Compartilhar e depois em \"Adicionar à Tela de Início\".");
+}
+
+if (estaInstalado()) {
+  mostrarBotaoInstalar(false);
+} else if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
+  mostrarBotaoInstalar(true);
+}
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
 </script>
 </body>
 </html>
