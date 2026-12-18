@@ -221,7 +221,7 @@ tbody tr:hover{background-color:#1a2231}
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 // Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
-const VERSAO = "v1.003#16/12/26";
+const VERSAO = "v1.004#18/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 const ORDEM = ["entrada", "saida_intervalo", "retorno", "saida"];
@@ -682,8 +682,11 @@ async function telaColaboradores() {
             <td>${escapar(x.departamento)}</td>
             <td class="num">${fmoeda(x.salario)}</td>
             <td>${x.perfil === "rh" ? "RH" : "Funcionário"}</td>
-            <td>${x.ativo ? "Ativo" : "Inativo"}</td>
-            <td><button class="sec mini" onclick="editarColaborador('${escapar(x.matricula)}')">Editar</button></td>
+            <td>${x.ativo ? "Ativo" : "Inativo"}
+              ${x.jornadaAntiga ? `<span class="badge f90">jornada antiga, revisar</span>` : ""}
+              ${x.bloqueado ? `<span class="badge f100">bloqueado</span>` : ""}</td>
+            <td><button class="sec mini" onclick="editarColaborador('${escapar(x.matricula)}')">Editar</button>
+              ${x.bloqueado ? `<button class="sec mini" onclick="desbloquearColaborador('${escapar(x.matricula)}')">Desbloquear</button>` : ""}</td>
           </tr>`).join("")}</tbody>
         </table></div>` : `<p class="vazio">Nenhum colaborador cadastrado.</p>`}
     </div>`;
@@ -693,6 +696,16 @@ function editarColaborador(matricula) {
   colabEdit = colabsCache.find(c => c.matricula === matricula) || null;
   telaColaboradores().catch(mostrarErro);
   window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+// [v1.004] libera o acesso de quem foi bloqueado por senha errada
+async function desbloquearColaborador(matricula) {
+  try {
+    await api("colaboradorDesbloquear", { matricula });
+    telaColaboradores();
+  } catch (e) {
+    $("c-erro").textContent = e.message;
+  }
 }
 
 function cancelarColaborador() {
@@ -1097,7 +1110,7 @@ async function gerarRelatorio() {
 }
 
 function montarRelatorioHoras(lista, mes) {
-  const cabecalho = ["Matrícula", "Nome", "Departamento", "Horas 50%", "Horas 90%", "Horas 100%", "Destino", "Valor a pagar", "Banco do mês (h)"];
+  const cabecalho = ["Matrícula", "Nome", "Departamento", "Horas 50%", "Horas 90%", "Horas 100%", "Destino", "Valor a pagar", "Banco do mês (h)", "Dias sem saída"];
   const colNum = [3, 4, 5, 7, 8];
   const linhas = lista.map(x => {
     const r = x.resumo;
@@ -1105,7 +1118,8 @@ function montarRelatorioHoras(lista, mes) {
       x.colaborador.matricula, x.colaborador.nome, x.colaborador.departamento,
       fhoras(r.minutos50), fhoras(r.minutos90), fhoras(r.minutos100),
       r.destino === "banco" ? "Banco" : "Pagamento",
-      fnum(r.valorPagar), fhoras(x.saldoMes)
+      fnum(r.valorPagar), fhoras(x.saldoMes),
+      (x.incompletos || []).map(fdata).join(", ")
     ];
   });
   const totalPagar = lista.reduce((s, x) => s + x.resumo.valorPagar, 0);
@@ -1114,7 +1128,7 @@ function montarRelatorioHoras(lista, mes) {
     <div class="tab"><table>
       <thead><tr>${cabecalho.map((c, i) => `<th class="${colNum.includes(i) ? "num" : ""}">${c}</th>`).join("")}</tr></thead>
       <tbody>${linhas.map(l => `<tr>${l.map((c, i) => `<td class="${colNum.includes(i) ? "num" : ""}">${escapar(c)}</td>`).join("")}</tr>`).join("")}</tbody>
-      <tfoot><tr><td colspan="7">Total a pagar no mês</td><td class="num">${fmoeda(totalPagar)}</td><td></td></tr></tfoot>
+      <tfoot><tr><td colspan="7">Total a pagar no mês</td><td class="num">${fmoeda(totalPagar)}</td><td colspan="2"></td></tr></tfoot>
     </table></div>
     <p class="aviso">Horas extras a 50% = 1,5×; 90% = 1,9×; 100% = 2×. Valores arredondados para cima por faixa. Valor/hora = salário ÷ divisor (jornada semanal × 5).</p>`;
   return { tipo: "horas", mes, cabecalho, linhas, html };
@@ -1131,7 +1145,7 @@ function montarRelatorioPontos(lista, mes) {
         NOME_DIA[d.dow] + (d.feriado ? " (feriado)" : ""),
         d.marcas.map(m => `${m.hora} ${ROTULO[m.tipo]}`).join(" | "),
         fhoras(d.trabalhado), fhoras(d.previsto), fhoras(d.extraMin),
-        d.faixa ? FAIXA_NOME[d.faixa] : "", d.incompleto ? "incompleto" : fhoras(d.saldo)
+        d.faixa && d.extraMin > 0 ? FAIXA_NOME[d.faixa] : "", d.incompleto ? "incompleto" : fhoras(d.saldo)
       ]);
     });
   });
@@ -1165,7 +1179,8 @@ function blocoResumo(r, rh) {
       <div class="caixa"><small>Banco total</small><strong class="${r.saldoTotal >= 0 ? "pos" : "neg"}">${fhoras(r.saldoTotal)}</strong></div>
       ${rh ? `<div class="caixa"><small>Valor a pagar</small><strong>${fmoeda(res.valorPagar)}</strong></div>` : ""}
     </div>
-    ${res.destino ? `<p class="aviso">Destino das extras neste mês: ${res.destino === "banco" ? "banco de horas" : "pagamento"}</p>` : ""}`;
+    ${res.destino ? `<p class="aviso">Destino das extras neste mês: ${res.destino === "banco" ? "banco de horas" : "pagamento"}</p>` : ""}
+    ${(() => { const inc = (r.dias || []).filter(d => d.incompleto); return inc.length ? `<p class="erro">${inc.length} dia(s) sem a saída: ${inc.map(d => fdata(d.data)).join(", ")}. Esses dias ficam fora da conta até o RH lançar a marcação.</p>` : ""; })()}`;
 }
 
 function tabelaDias(r, rh) {
