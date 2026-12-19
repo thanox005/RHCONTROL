@@ -230,7 +230,7 @@ tbody tr:hover{background-color:#1a2231}
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 // Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
-const VERSAO = "v1.008#18/12/26";
+const VERSAO = "v1.009#19/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 // [v1.005] modo offline
@@ -274,7 +274,8 @@ let lendo = false;
 let qrLido = null;
 let ultimaLeitura = 0;
 let posPromessa = null; // [v1.008] GPS buscado enquanto o QR é lido
-let detectorQR = null; // [v1.007] leitor nativo do aparelho (Android), quando existir
+let detectorQR = null;
+let quadroQR = 0; // [v1.009] alterna recorte do centro e imagem inteira // [v1.007] leitor nativo do aparelho (Android), quando existir
 let pendentes = 0;
 
 // Canvas reaproveitado na leitura do QR (criar um por quadro deixa o app lento)
@@ -551,7 +552,7 @@ async function abrirScanner() {
   qrLido = null;
   $("modal-qr").classList.add("aberto");
   $("camera").classList.remove("espelho");
-  $("qr-status").textContent = "Aponte a câmera para o QR code da obra.";
+  $("qr-status").textContent = "Aponte a câmera para o QR code da obra, com ele no centro da tela.";
   posPromessa = obterPosicao(30000).catch(e => e); // [v1.008] adianta o GPS
 
   // [v1.007] usa o leitor nativo do aparelho quando existe; senão, o jsQR guardado no app
@@ -569,7 +570,7 @@ async function abrirScanner() {
 
   try {
     streamCam = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment", width: { ideal: 960 } },
+      video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }, // [v1.009] mais detalhe
       audio: false
     });
   } catch (e) {
@@ -577,18 +578,27 @@ async function abrirScanner() {
     return;
   }
 
+  // [v1.009] foco automático contínuo, quando o aparelho permite
+  try {
+    const trilha = streamCam.getVideoTracks()[0];
+    const cap = trilha.getCapabilities ? trilha.getCapabilities() : {};
+    if (cap.focusMode && cap.focusMode.includes("continuous")) await trilha.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+  } catch (e) { /* segue sem ajuste de foco */ }
+
   const v = $("camera");
   v.srcObject = streamCam;
   try { await v.play(); } catch (e) { /* a maioria dos navegadores inicia sozinha */ }
   lendo = true;
   ultimaLeitura = 0;
+  quadroQR = 0;
   requestAnimationFrame(lerFrame);
 }
 
-// Lê o QR cerca de 8 vezes por segundo, em imagem reduzida: rápido e leve para o celular
+// [v1.009] lê ~15 vezes por segundo; no jsQR alterna o centro da imagem em boa resolução
+// (lê QR mais distante) com a imagem inteira reduzida (QR perto ou fora do centro)
 async function lerFrame(agora) {
   if (!lendo) return;
-  if (agora - ultimaLeitura >= 120) {
+  if (agora - ultimaLeitura >= 60) {
     ultimaLeitura = agora;
     try {
       const v = $("camera");
@@ -598,12 +608,21 @@ async function lerFrame(agora) {
           const achados = await detectorQR.detect(v);
           if (achados.length) texto = achados[0].rawValue || "";
         } else {
-          const escala = Math.min(1, 640 / v.videoWidth);
-          canvasLeitura.width = Math.round(v.videoWidth * escala);
-          canvasLeitura.height = Math.round(v.videoHeight * escala);
-          ctxLeitura.drawImage(v, 0, 0, canvasLeitura.width, canvasLeitura.height);
+          const vw = v.videoWidth, vh = v.videoHeight;
+          quadroQR++;
+          let sx = 0, sy = 0, sw = vw, sh = vh, alvo = 640;
+          if (quadroQR % 2) { // centro: quadrado de 60% do lado menor, sem reduzir muito
+            sw = sh = Math.round(Math.min(vw, vh) * 0.6);
+            sx = Math.round((vw - sw) / 2); sy = Math.round((vh - sh) / 2);
+            alvo = 560;
+          }
+          const escala = Math.min(1, alvo / Math.max(sw, sh));
+          canvasLeitura.width = Math.round(sw * escala);
+          canvasLeitura.height = Math.round(sh * escala);
+          ctxLeitura.drawImage(v, sx, sy, sw, sh, 0, 0, canvasLeitura.width, canvasLeitura.height);
           const img = ctxLeitura.getImageData(0, 0, canvasLeitura.width, canvasLeitura.height);
-          const codigo = jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
+          // QR impresso é escuro no claro: "dontInvert" é bem mais rápido; a cada 8 quadros tenta invertido
+          const codigo = jsQR(img.data, img.width, img.height, { inversionAttempts: quadroQR % 8 === 0 ? "attemptBoth" : "dontInvert" });
           if (codigo && codigo.data) texto = codigo.data;
         }
         if (texto && lendo) {
