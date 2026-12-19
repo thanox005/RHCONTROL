@@ -14,7 +14,6 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <script src="jsQR.js" defer></script><!-- [v1.007] leitor de QR no próprio app (funciona sem internet) -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <style>
 :root{--papel:#f5efe3;--cartao:#fffcf5;--tinta:#2a2823;--suave:#6d685c;--terra:#b4532f;--musgo:#5d7f62;--musgo-claro:#d9e7d6;--ocre:#c99a2e;--verm:#a8322d;--linha:#2a2823;--borda:#cfc6b2}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -230,7 +229,7 @@ tbody tr:hover{background-color:#1a2231}
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 // Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
-const VERSAO = "v1.011#19/12/26";
+const VERSAO = "v1.013#19/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 // [v1.005] modo offline
@@ -336,20 +335,29 @@ function erroSemRede() {
   return e;
 }
 
-async function api(acao, dados = {}) {
+// [v1.012] tempo máximo de espera: com sinal fraco o pedido pode ficar parado para sempre
+const TEMPO_API = { pontoRegistrar: 15000, pontoLote: 30000, login: 20000 };
+
+async function api(acao, dados = {}, tempoMax) {
   marcarCarregando(1);
+  const controle = window.AbortController ? new AbortController() : null;
+  const relogio = controle ? setTimeout(() => controle.abort(), tempoMax || TEMPO_API[acao] || 15000) : null;
   try {
     let r, j;
     const t0 = Date.now();
     try {
+      if (navigator.onLine === false) throw new Error("offline");
       r = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ acao, token: sessao ? sessao.token : undefined, ...dados })
+        body: JSON.stringify({ acao, token: sessao ? sessao.token : undefined, ...dados }),
+        signal: controle ? controle.signal : undefined
       });
       j = await r.json();
     } catch (e) {
       throw erroSemRede();
+    } finally {
+      if (relogio) clearTimeout(relogio);
     }
     // [v1.005] âncora de tempo: guarda a diferença do relógio do aparelho a cada contato
     if (j.agora) {
@@ -419,6 +427,14 @@ function comprimirFotoAntigo(arquivo) {
 async function iniciar() {
   $("versao").textContent = VERSAO;
   if (!sessao) return telaLogin();
+  // [v1.012] abre na hora com os dados guardados no aparelho (com ou sem internet)
+  // e confere a sessão no servidor por trás, sem travar a tela
+  if (sessao.eu) {
+    eu = sessao.eu;
+    montarMenu();
+    conferirSessao();
+    return;
+  }
   try {
     eu = (await api("eu")).eu;
     sessao.eu = eu;
@@ -426,13 +442,29 @@ async function iniciar() {
     sessaoParaSW();
     montarMenu();
   } catch (e) {
-    // [v1.005] sem internet: entra com os dados guardados no aparelho
-    if (e.offline && sessao.eu) { eu = sessao.eu; montarMenu(); return; }
     if (e.offline) return telaLogin("Sem internet. Conecte-se uma vez para usar o app sem sinal depois.");
     sessao = null;
     localStorage.removeItem(CHAVE_SESSAO);
     sessaoParaSW();
     telaLogin(e.message);
+  }
+}
+
+async function conferirSessao() {
+  try {
+    const novo = (await api("eu")).eu;
+    eu = novo;
+    sessao.eu = novo;
+    localStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
+    sessaoParaSW();
+    $("usuario").textContent = `${eu.nome} · ${eu.perfil === "rh" ? "RH" : "Funcionário"}`;
+  } catch (e) {
+    if (e.offline) return; // sem internet: segue com os dados guardados
+    const n = eu ? (await filaDe(eu.matricula)).length : 0;
+    sessao = null;
+    localStorage.removeItem(CHAVE_SESSAO);
+    sessaoParaSW();
+    telaLogin(n ? `Sua sessão expirou. Entre de novo para enviar ${n} registro(s) guardado(s) no aparelho.` : e.message);
   }
 }
 
@@ -518,23 +550,33 @@ async function telaPonto() {
   await atualizarStatusPonto();
 }
 
+function marcasGuardadasHoje() {
+  const c = JSON.parse(localStorage.getItem(CHAVE_HOJE) || "null");
+  return c && eu && c.matricula === eu.matricula && c.data === hoje() ? c.marcas : [];
+}
+
+// [v1.012] mostra na hora o que está guardado no aparelho e depois atualiza com o servidor
 async function atualizarStatusPonto() {
-  let marcas = [], semRede = false;
+  await desenharStatusPonto(marcasGuardadasHoje(), false);
   try {
-    const r = await api("bancoMes", { mes: mesAtual() });
+    const r = await api("bancoMes", { mes: mesAtual() }, 10000);
     const dia = r.dias.find(d => d.data === hoje());
-    marcas = dia ? dia.marcas : [];
+    const marcas = dia ? dia.marcas : [];
     localStorage.setItem(CHAVE_HOJE, JSON.stringify({ matricula: eu.matricula, data: hoje(), marcas }));
+    if ($("p-status")) await desenharStatusPonto(marcas, false);
   } catch (e) {
     if (!e.offline) throw e;
-    // [v1.005] sem internet: usa o que já foi visto hoje no servidor
-    semRede = true;
-    const c = JSON.parse(localStorage.getItem(CHAVE_HOJE) || "null");
-    if (c && c.matricula === eu.matricula && c.data === hoje()) marcas = c.marcas;
+    if ($("p-status")) await desenharStatusPonto(marcasGuardadasHoje(), true);
   }
+}
+
+async function desenharStatusPonto(marcas, semRede) {
+  if (!$("p-status")) return;
   const locais = (await filaDe(eu.matricula)).filter(it => iso(new Date(it.horaAparelho)) === hoje());
   const total = marcas.length + locais.length;
-  const proximo = ORDEM[total];
+  // [v1.013] dia sem intervalo na jornada (ex.: sábado 08-12): a 2ª batida é a saída final, como no servidor
+  const jDia = eu && eu.jornada && eu.jornada.dias ? eu.jornada.dias[String(new Date().getDay())] : null;
+  const proximo = total === 1 && jDia && !jDia.saidaIntervalo ? "saida" : ORDEM[total];
 
   $("p-status").innerHTML = `
     <div class="card">
@@ -737,26 +779,30 @@ async function registrarPonto(qr, foto) {
   if (!pos || pos instanceof Error) pos = await obterPosicao(30000);
   const coords = pos.coords;
   const dados = { qr, foto, lat: coords.latitude, lng: coords.longitude, precisao: coords.accuracy };
+  // [v1.013] código e horário do registro saem daqui antes do envio: se a resposta demorar e o app
+  // guardar no aparelho, o servidor reconhece o mesmo registro no reenvio e não duplica
+  const idLocal = novoIdLocal();
+  const horaAparelho = Date.now();
   const fila = await filaDe(eu.matricula);
   // [v1.005] se já há registros guardados, o novo entra na fila para manter a ordem das batidas
   if (!fila.length && navigator.onLine !== false) {
     $("qr-status").textContent = "Registrando...";
     try {
-      const reg = await api("pontoRegistrar", dados);
+      const reg = await api("pontoRegistrar", { ...dados, idLocal });
       fecharModal("modal-qr");
       await atualizarStatusPonto();
       $("p-acao").innerHTML = `<p class="sucesso">✔ ${escapar(reg.tipo)} registrada às ${escapar(reg.hora)}</p>`;
       return;
     } catch (e) {
-      if (!e.offline) throw e;
+      if (!e.offline && !/ocupado/i.test(e.message)) throw e; // [v1.013] servidor ocupado: guarda e envia depois
     }
   }
   const ultimo = fila[fila.length - 1];
-  if (ultimo && Date.now() - ultimo.horaAparelho < 60000) throw new Error("Aguarde 1 minuto para registrar de novo.");
+  if (ultimo && horaAparelho - ultimo.horaAparelho < 60000) throw new Error("Aguarde 1 minuto para registrar de novo.");
   const ancora = JSON.parse(localStorage.getItem(CHAVE_ANCORA) || "null");
   const item = {
-    ...dados, idLocal: novoIdLocal(), matricula: eu.matricula,
-    horaAparelho: Date.now(), gpsHora: pos.timestamp || "",
+    ...dados, idLocal, matricula: eu.matricula,
+    horaAparelho, gpsHora: pos.timestamp || "",
     desvioAncora: ancora ? ancora.desvio : "", ancoraEm: ancora ? ancora.em : ""
   };
   await filaGuardar(item);
@@ -1214,11 +1260,23 @@ async function salvarObra() {
   }
 }
 
-function mostrarQR(id) {
+// [v1.012] o gerador de QR (só o RH usa) é carregado na hora, para não atrasar a abertura do app
+function carregarGeradorQR() {
+  if (typeof QRCode !== "undefined") return Promise.resolve();
+  return new Promise((ok, erro) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
+    sc.onload = ok; sc.onerror = erro;
+    document.head.appendChild(sc);
+  });
+}
+
+async function mostrarQR(id) {
   const obra = obrasCache.find(o => o.id === id);
   if (!obra) return;
+  try { await carregarGeradorQR(); } catch (e) { /* sem internet */ }
   if (typeof QRCode === "undefined") {
-    alert("O gerador de QR não carregou. Verifique a internet e recarregue a página.");
+    alert("O gerador de QR não carregou. Verifique a internet e tente de novo.");
     return;
   }
   $("qrg-titulo").textContent = obra.nome;
@@ -1673,6 +1731,13 @@ if (estaInstalado()) {
 }
 
 if ("serviceWorker" in navigator) {
+  // [v1.012] quando uma versão nova é instalada, recarrega uma vez para usá-la
+  const tinhaControle = !!navigator.serviceWorker.controller;
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    const emUso = document.querySelector(".modal.aberto"); // não interrompe um registro em andamento
+    if (tinhaControle && !recarregou && !emUso) { recarregou = true; location.reload(); }
+  });
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 </script>
