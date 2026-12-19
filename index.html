@@ -230,7 +230,7 @@ tbody tr:hover{background-color:#1a2231}
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 // Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
-const VERSAO = "v1.009#19/12/26";
+const VERSAO = "v1.010#19/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 // [v1.005] modo offline
@@ -423,6 +423,7 @@ async function iniciar() {
     eu = (await api("eu")).eu;
     sessao.eu = eu;
     localStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
+    sessaoParaSW();
     montarMenu();
   } catch (e) {
     // [v1.005] sem internet: entra com os dados guardados no aparelho
@@ -430,6 +431,7 @@ async function iniciar() {
     if (e.offline) return telaLogin("Sem internet. Conecte-se uma vez para usar o app sem sinal depois.");
     sessao = null;
     localStorage.removeItem(CHAVE_SESSAO);
+    sessaoParaSW();
     telaLogin(e.message);
   }
 }
@@ -455,6 +457,7 @@ async function entrar() {
     const r = await api("login", { matricula: $("l-mat").value, senha: $("l-senha").value });
     sessao = { token: r.token, eu: r.eu };
     localStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
+    sessaoParaSW();
     eu = r.eu;
     montarMenu();
   } catch (e) {
@@ -469,6 +472,7 @@ async function sair() {
   sessao = null;
   eu = null;
   localStorage.removeItem(CHAVE_SESSAO);
+  sessaoParaSW();
   telaLogin();
 }
 
@@ -492,6 +496,7 @@ function montarMenu() {
   $("menu").innerHTML = abas.map(([k, t]) => `<button class="nav" data-aba="${k}" onclick="ir('${k}')">${t}</button>`).join("");
   $("menu").classList.remove("oculto");
   ir(abas[0][0]);
+  sessaoParaSW(); // [v1.010]
   sincronizar(); // [v1.005]
 }
 
@@ -754,6 +759,7 @@ async function registrarPonto(qr, foto) {
     desvioAncora: ancora ? ancora.desvio : "", ancoraEm: ancora ? ancora.em : ""
   };
   await filaGuardar(item);
+  pedirEnvioSegundoPlano(); // [v1.010]
   fecharModal("modal-qr");
   await atualizarStatusPonto().catch(() => {});
   $("p-acao").innerHTML = `<p class="sucesso">✔ Ponto guardado no aparelho às ${horaDe(item.horaAparelho)}.</p>
@@ -782,18 +788,22 @@ function filaAbrir() {
   if (bancoFila) return Promise.resolve(bancoFila);
   return new Promise((ok, erro) => {
     if (!window.indexedDB) return erro(new Error("Este navegador não permite guardar registros sem internet."));
-    const req = indexedDB.open("rhcontrol", 1);
-    req.onupgradeneeded = () => req.result.createObjectStore("fila", { keyPath: "idLocal" });
+    const req = indexedDB.open("rhcontrol", 2); // [v1.010] versão 2: guarda também a sessão para o envio em segundo plano
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("fila")) db.createObjectStore("fila", { keyPath: "idLocal" });
+      if (!db.objectStoreNames.contains("cfg")) db.createObjectStore("cfg");
+    };
     req.onsuccess = () => { bancoFila = req.result; ok(bancoFila); };
     req.onerror = () => erro(req.error);
   });
 }
 
-async function filaOp(modo, fn) {
+async function filaOp(modo, fn, loja = "fila") {
   const db = await filaAbrir();
   return new Promise((ok, erro) => {
-    const tx = db.transaction("fila", modo);
-    const req = fn(tx.objectStore("fila"));
+    const tx = db.transaction(loja, modo);
+    const req = fn(tx.objectStore(loja));
     tx.oncomplete = () => ok(req ? req.result : undefined);
     tx.onerror = () => erro(tx.error);
   });
@@ -810,7 +820,39 @@ async function filaDe(matricula) {
 function filaGuardar(item) { return filaOp("readwrite", st => st.put(item)); }
 function filaApagar(idLocal) { return filaOp("readwrite", st => st.delete(idLocal)); }
 
+/* [v1.010] envio em segundo plano (Android/Chrome): o sw.js envia a fila quando a internet volta,
+   mesmo com o app fechado. Ele usa a sessão guardada aqui no IndexedDB. */
+function sessaoParaSW() {
+  const dados = sessao && sessao.token && sessao.eu
+    ? { token: sessao.token, matricula: sessao.eu.matricula, api: API_URL } : null;
+  filaOp("readwrite", st => dados ? st.put(dados, "sessao") : st.delete("sessao"), "cfg").catch(() => {});
+}
+
+function pedirEnvioSegundoPlano() {
+  if (!("serviceWorker" in navigator)) return;
+  navigator.serviceWorker.ready
+    .then(reg => reg.sync && reg.sync.register("rhcontrol-fila"))
+    .catch(() => { /* navegador sem envio em segundo plano (ex.: iPhone): envia ao abrir o app */ });
+}
+
+// registros recusados pelo servidor durante o envio em segundo plano
+async function trazerRecusadosSW() {
+  try {
+    const lista = await filaOp("readonly", st => st.get("recusados"), "cfg");
+    if (!lista || !lista.length) return;
+    const rec = JSON.parse(localStorage.getItem(CHAVE_RECUSADOS) || "[]").concat(lista);
+    localStorage.setItem(CHAVE_RECUSADOS, JSON.stringify(rec.slice(-20)));
+    await filaOp("readwrite", st => st.delete("recusados"), "cfg");
+  } catch (e) { /* sem dados */ }
+}
+
+// a fila é enviada por um de cada vez (app ou sw.js), para não mandar o mesmo lote duas vezes
 async function sincronizar() {
+  if (navigator.locks) return navigator.locks.request("rhcontrol-fila", { ifAvailable: true }, trava => trava ? sincronizarAgora() : null);
+  return sincronizarAgora();
+}
+
+async function sincronizarAgora() {
   if (sincronizando || !sessao || !eu) return;
   sincronizando = true;
   let enviados = 0;
@@ -839,6 +881,7 @@ async function sincronizar() {
       const n = (await filaDe(eu.matricula)).length;
       sessao = null;
       localStorage.removeItem(CHAVE_SESSAO);
+      sessaoParaSW();
       sincronizando = false;
       return telaLogin(`Sua sessão expirou. Entre de novo para enviar ${n} registro(s) guardado(s) no aparelho.`);
     }
@@ -851,6 +894,7 @@ async function sincronizar() {
 async function atualizarBarra() {
   const barra = $("barra-off");
   if (!eu || !sessao) { barra.classList.add("oculto"); return; }
+  await trazerRecusadosSW(); // [v1.010]
   const fila = await filaDe(eu.matricula);
   const rec = JSON.parse(localStorage.getItem(CHAVE_RECUSADOS) || "[]").filter(x => String(x.matricula) === String(eu.matricula));
   const partes = [];

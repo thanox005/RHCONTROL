@@ -1,7 +1,7 @@
-// Service worker do RHCONTROL v1.009: guarda o app no aparelho para abrir sem internet.
+// Service worker do RHCONTROL v1.010: guarda o app no aparelho para abrir sem internet.
 // As chamadas ao servidor (Apps Script) não passam pelo cache: os registros sem sinal
 // ficam na fila do próprio app e são enviados quando a internet volta.
-const CACHE = "rhcontrol-v1.009";
+const CACHE = "rhcontrol-v1.010";
 const ARQUIVOS = ["./", "./index.html", "./jsQR.js", "./manifest.json", "./icon-192.png", "./icon-512.png"]; // [v1.007] jsQR local
 const EXTERNOS = [
   "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" // só o RH usa (gerar QR)
@@ -40,4 +40,79 @@ self.addEventListener("fetch", e => {
   }).catch(() => caches.match(req, { ignoreSearch: true })
     .then(r => r || (req.mode === "navigate" ? caches.match("./index.html") : undefined))
     .then(r => r || Response.error())));
+});
+
+/* [v1.010] ENVIO EM SEGUNDO PLANO (Android/Chrome)
+   Quando a internet volta, o navegador acorda este arquivo e ele envia os pontos
+   guardados no aparelho, mesmo com o app fechado. No iPhone isso não existe:
+   lá o envio acontece quando o app é aberto. */
+const LOTE_SW = 5;
+
+function abrirBanco() {
+  return new Promise((ok, erro) => {
+    const req = indexedDB.open("rhcontrol", 2);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("fila")) db.createObjectStore("fila", { keyPath: "idLocal" });
+      if (!db.objectStoreNames.contains("cfg")) db.createObjectStore("cfg");
+    };
+    req.onsuccess = () => ok(req.result);
+    req.onerror = () => erro(req.error);
+  });
+}
+
+function op(db, loja, modo, fn) {
+  return new Promise((ok, erro) => {
+    const tx = db.transaction(loja, modo);
+    const req = fn(tx.objectStore(loja));
+    tx.oncomplete = () => ok(req ? req.result : undefined);
+    tx.onerror = () => erro(tx.error);
+  });
+}
+
+async function enviarFila() {
+  const db = await abrirBanco();
+  const sessao = await op(db, "cfg", "readonly", st => st.get("sessao"));
+  if (!sessao || !sessao.token || !sessao.api) return; // sem login guardado: envia ao abrir o app
+  while (true) {
+    const todos = await op(db, "fila", "readonly", st => st.getAll());
+    const fila = todos.filter(it => String(it.matricula) === String(sessao.matricula))
+      .sort((a, b) => a.horaAparelho - b.horaAparelho);
+    if (!fila.length) return;
+    const lote = fila.slice(0, LOTE_SW);
+    // falha de rede aqui gera erro, e o navegador tenta de novo mais tarde
+    const resp = await fetch(sessao.api, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ acao: "pontoLote", token: sessao.token, itens: lote, relogio: Date.now() })
+    });
+    const j = await resp.json();
+    if (!j.ok) return; // ex.: sessão expirada: o app pede login quando for aberto
+    let avancou = false;
+    const recusados = [];
+    for (const r of j.dados.resultados) {
+      if (r.ok || r.definitivo) {
+        await op(db, "fila", "readwrite", st => st.delete(r.idLocal));
+        avancou = true;
+        if (!r.ok) {
+          const it = lote.find(x => x.idLocal === r.idLocal);
+          recusados.push({ matricula: sessao.matricula, quando: it ? it.horaAparelho : Date.now(), erro: r.erro });
+        }
+      }
+    }
+    if (recusados.length) {
+      const antes = (await op(db, "cfg", "readonly", st => st.get("recusados"))) || [];
+      await op(db, "cfg", "readwrite", st => st.put(antes.concat(recusados).slice(-20), "recusados"));
+    }
+    if (!avancou) return;
+  }
+}
+
+function enviarComTrava() {
+  if (self.navigator && navigator.locks) return navigator.locks.request("rhcontrol-fila", () => enviarFila());
+  return enviarFila();
+}
+
+self.addEventListener("sync", e => {
+  if (e.tag === "rhcontrol-fila") e.waitUntil(enviarComTrava());
 });
