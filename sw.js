@@ -1,7 +1,7 @@
-// Service worker do RHCONTROL v1.007: guarda o app no aparelho para abrir sem internet.
+// Service worker do RHCONTROL v1.008: guarda o app no aparelho para abrir sem internet.
 // As chamadas ao servidor (Apps Script) não passam pelo cache: os registros sem sinal
 // ficam na fila do próprio app e são enviados quando a internet volta.
-const CACHE = "rhcontrol-v1.007";
+const CACHE = "rhcontrol-v1.008";
 const ARQUIVOS = ["./", "./index.html", "./jsQR.js", "./manifest.json", "./icon-192.png", "./icon-512.png"]; // [v1.007] jsQR local
 const EXTERNOS = [
   "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" // só o RH usa (gerar QR)

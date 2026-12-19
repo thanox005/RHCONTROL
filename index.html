@@ -84,6 +84,7 @@ tbody tr:hover{background-color:#f6f0df}
 .caixa strong{display:block;font-family:Georgia,serif;font-weight:400;font-size:22px}
 .caixa small{font-size:11px;text-transform:uppercase;color:var(--suave);letter-spacing:.5px}
 #camera{width:100%;max-height:360px;background:#000;border-radius:12px;object-fit:cover}
+#camera.espelho{transform:scaleX(-1)}
 
 /* Janelas (modais) */
 .modal{position:fixed;inset:0;background:rgba(42,40,35,.7);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
@@ -123,6 +124,7 @@ footer#versao::before{content:"";display:block;width:60px;height:2px;margin:0 au
   .modal{align-items:flex-end;padding:0}
   .modal .card{max-width:none;border-radius:18px 18px 0 0;max-height:90vh;box-shadow:0 -4px 0 var(--linha);padding-bottom:calc(14px + env(safe-area-inset-bottom))}
   #camera{max-height:52vh}
+  #camera.espelho{transform:scaleX(-1)}
   .acoes button{flex:1 1 auto}
   td,th{padding:6px}
 }
@@ -228,7 +230,7 @@ tbody tr:hover{background-color:#1a2231}
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 // Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
-const VERSAO = "v1.007#18/12/26";
+const VERSAO = "v1.008#18/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 // [v1.005] modo offline
@@ -271,6 +273,7 @@ let streamCam = null;
 let lendo = false;
 let qrLido = null;
 let ultimaLeitura = 0;
+let posPromessa = null; // [v1.008] GPS buscado enquanto o QR é lido
 let detectorQR = null; // [v1.007] leitor nativo do aparelho (Android), quando existir
 let pendentes = 0;
 
@@ -363,36 +366,49 @@ function obterLocal() {
   return obterPosicao().then(p => p.coords);
 }
 
-function obterPosicao() { // [v1.005] posição completa (com o horário do GPS)
+function obterPosicao(idadeMax = 0) { // [v1.005] posição completa (com o horário do GPS)
   return new Promise((ok, erro) => {
     if (!navigator.geolocation) return erro(new Error("Este aparelho não tem GPS disponível."));
     navigator.geolocation.getCurrentPosition(
       p => ok(p),
       () => erro(new Error("Não consegui sua localização. Ative o GPS e permita o acesso.")),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: idadeMax }
     );
   });
 }
 
 // Reduz a foto para 640 px e JPEG leve: envia mais rápido, sobretudo pela rede do canteiro
 function comprimirFoto(arquivo) {
+  // [v1.008] reduz para até 480 px já na leitura (gasta pouca memória) e salva JPEG leve
+  if (window.createImageBitmap) {
+    return createImageBitmap(arquivo, { resizeWidth: 480, resizeQuality: "low" }).then(bmp => {
+      const c = document.createElement("canvas");
+      c.width = bmp.width; c.height = bmp.height;
+      c.getContext("2d").drawImage(bmp, 0, 0);
+      bmp.close && bmp.close();
+      const foto = c.toDataURL("image/jpeg", 0.5);
+      c.width = c.height = 0;
+      return foto;
+    }).catch(() => comprimirFotoAntigo(arquivo));
+  }
+  return comprimirFotoAntigo(arquivo);
+}
+
+function comprimirFotoAntigo(arquivo) {
   return new Promise((ok, erro) => {
-    const leitor = new FileReader();
-    leitor.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const escala = Math.min(1, 640 / img.width);
-        const c = document.createElement("canvas");
-        c.width = Math.round(img.width * escala);
-        c.height = Math.round(img.height * escala);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        ok(c.toDataURL("image/jpeg", 0.6));
-      };
-      img.onerror = erro;
-      img.src = leitor.result;
+    const url = URL.createObjectURL(arquivo);
+    const img = new Image();
+    img.onload = () => {
+      const escala = Math.min(1, 480 / img.width);
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * escala);
+      c.height = Math.round(img.height * escala);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      ok(c.toDataURL("image/jpeg", 0.5));
     };
-    leitor.onerror = erro;
-    leitor.readAsDataURL(arquivo);
+    img.onerror = () => { URL.revokeObjectURL(url); erro(new Error("Não consegui ler a foto. Tente de novo.")); };
+    img.src = url;
   });
 }
 
@@ -534,7 +550,9 @@ async function atualizarStatusPonto() {
 async function abrirScanner() {
   qrLido = null;
   $("modal-qr").classList.add("aberto");
+  $("camera").classList.remove("espelho");
   $("qr-status").textContent = "Aponte a câmera para o QR code da obra.";
+  posPromessa = obterPosicao(30000).catch(e => e); // [v1.008] adianta o GPS
 
   // [v1.007] usa o leitor nativo do aparelho quando existe; senão, o jsQR guardado no app
   if (!detectorQR && "BarcodeDetector" in window) {
@@ -592,7 +610,7 @@ async function lerFrame(agora) {
           lendo = false;
           pararCamera();
           qrLido = texto.trim();
-          $("qr-status").innerHTML = `<strong>QR lido com sucesso.</strong><div class="acoes"><button onclick="pedirFoto()">Tirar foto e registrar</button></div>`;
+          abrirSelfie("QR lido com sucesso."); // [v1.008] vai direto para a selfie
           return;
         }
       }
@@ -610,7 +628,7 @@ function digitarCodigoObra() {
   const cod = (prompt("Digite o código da obra (impresso abaixo do QR):") || "").trim();
   if (!cod) return;
   qrLido = cod;
-  $("qr-status").innerHTML = `<strong>Código informado.</strong><div class="acoes"><button onclick="pedirFoto()">Tirar foto e registrar</button></div>`;
+  abrirSelfie("Código informado.");
 }
 
 function pararCamera() {
@@ -624,6 +642,48 @@ function pararCamera() {
 function fecharScanner() {
   pararCamera();
   fecharModal("modal-qr");
+}
+
+/* [v1.008] selfie dentro do app: não abre a câmera do celular (que pode fechar o app e perder o QR)
+   e já gera uma foto leve (até 480 px, ~30 KB) */
+async function abrirSelfie(titulo) {
+  $("qr-status").innerHTML = `<strong>${escapar(titulo)}</strong> Abrindo a câmera frontal...`;
+  try {
+    streamCam = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    });
+  } catch (e) {
+    // sem câmera frontal no app: usa a câmera do celular, com foto reduzida
+    $("qr-status").innerHTML = `<strong>${escapar(titulo)}</strong><div class="acoes"><button onclick="pedirFoto()">Tirar foto e registrar</button></div>`;
+    return;
+  }
+  const v = $("camera");
+  v.classList.add("espelho");
+  v.srcObject = streamCam;
+  try { await v.play(); } catch (e) { /* inicia sozinha */ }
+  $("qr-status").innerHTML = `<strong>${escapar(titulo)}</strong> Enquadre seu rosto.
+    <div class="acoes"><button id="btn-selfie" onclick="tirarSelfie()">Tirar selfie e registrar</button></div>`;
+}
+
+async function tirarSelfie() {
+  const v = $("camera");
+  if (!v.videoWidth) return;
+  $("btn-selfie").disabled = true;
+  const escala = Math.min(1, 480 / v.videoWidth);
+  const c = document.createElement("canvas");
+  c.width = Math.round(v.videoWidth * escala);
+  c.height = Math.round(v.videoHeight * escala);
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  const foto = c.toDataURL("image/jpeg", 0.5);
+  c.width = c.height = 0; // libera a memória
+  pararCamera();
+  try {
+    await registrarPonto(qrLido, foto);
+  } catch (e) {
+    $("qr-status").innerHTML = `<span class="erro">${escapar(e.message)}</span>
+      <div class="acoes"><button onclick="abrirSelfie('Tente de novo.')">Tirar outra selfie</button></div>`;
+  }
 }
 
 function pedirFoto() {
@@ -647,7 +707,9 @@ function pedirFoto() {
 
 async function registrarPonto(qr, foto) {
   $("qr-status").textContent = "Obtendo localização...";
-  const pos = await obterPosicao();
+  let pos = posPromessa ? await posPromessa : null; // [v1.008] GPS já buscado durante a leitura do QR
+  posPromessa = null;
+  if (!pos || pos instanceof Error) pos = await obterPosicao(30000);
   const coords = pos.coords;
   const dados = { qr, foto, lat: coords.latitude, lng: coords.longitude, precisao: coords.accuracy };
   const fila = await filaDe(eu.matricula);
