@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://script.google.com">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js" defer></script>
+<script src="jsQR.js" defer></script><!-- [v1.007] leitor de QR no próprio app (funciona sem internet) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <style>
 :root{--papel:#f5efe3;--cartao:#fffcf5;--tinta:#2a2823;--suave:#6d685c;--terra:#b4532f;--musgo:#5d7f62;--musgo-claro:#d9e7d6;--ocre:#c99a2e;--verm:#a8322d;--linha:#2a2823;--borda:#cfc6b2}
@@ -228,7 +228,7 @@ tbody tr:hover{background-color:#1a2231}
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 // Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
-const VERSAO = "v1.005#18/12/26";
+const VERSAO = "v1.007#18/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 // [v1.005] modo offline
@@ -271,6 +271,7 @@ let streamCam = null;
 let lendo = false;
 let qrLido = null;
 let ultimaLeitura = 0;
+let detectorQR = null; // [v1.007] leitor nativo do aparelho (Android), quando existir
 let pendentes = 0;
 
 // Canvas reaproveitado na leitura do QR (criar um por quadro deixa o app lento)
@@ -535,8 +536,16 @@ async function abrirScanner() {
   $("modal-qr").classList.add("aberto");
   $("qr-status").textContent = "Aponte a câmera para o QR code da obra.";
 
-  if (typeof jsQR !== "function") {
-    $("qr-status").innerHTML = `<span class="erro">O leitor de QR não carregou. Verifique a internet e recarregue a página.</span>`;
+  // [v1.007] usa o leitor nativo do aparelho quando existe; senão, o jsQR guardado no app
+  if (!detectorQR && "BarcodeDetector" in window) {
+    try {
+      const formatos = await BarcodeDetector.getSupportedFormats();
+      if (formatos.includes("qr_code")) detectorQR = new BarcodeDetector({ formats: ["qr_code"] });
+    } catch (e) { detectorQR = null; }
+  }
+  if (!detectorQR && typeof jsQR !== "function") {
+    $("qr-status").innerHTML = `<span class="erro">O leitor de QR não carregou. Abra o app uma vez com internet e tente de novo.</span>
+      <div class="acoes"><button class="sec" onclick="digitarCodigoObra()">Digitar o código da obra</button></div>`;
     return;
   }
 
@@ -559,32 +568,49 @@ async function abrirScanner() {
 }
 
 // Lê o QR cerca de 8 vezes por segundo, em imagem reduzida: rápido e leve para o celular
-function lerFrame(agora) {
+async function lerFrame(agora) {
   if (!lendo) return;
   if (agora - ultimaLeitura >= 120) {
     ultimaLeitura = agora;
     try {
       const v = $("camera");
       if (v.readyState >= 2 && v.videoWidth) {
-        const escala = Math.min(1, 640 / v.videoWidth);
-        canvasLeitura.width = Math.round(v.videoWidth * escala);
-        canvasLeitura.height = Math.round(v.videoHeight * escala);
-        ctxLeitura.drawImage(v, 0, 0, canvasLeitura.width, canvasLeitura.height);
-        const img = ctxLeitura.getImageData(0, 0, canvasLeitura.width, canvasLeitura.height);
-        const codigo = jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
-        if (codigo && codigo.data) {
+        let texto = "";
+        if (detectorQR) {
+          const achados = await detectorQR.detect(v);
+          if (achados.length) texto = achados[0].rawValue || "";
+        } else {
+          const escala = Math.min(1, 640 / v.videoWidth);
+          canvasLeitura.width = Math.round(v.videoWidth * escala);
+          canvasLeitura.height = Math.round(v.videoHeight * escala);
+          ctxLeitura.drawImage(v, 0, 0, canvasLeitura.width, canvasLeitura.height);
+          const img = ctxLeitura.getImageData(0, 0, canvasLeitura.width, canvasLeitura.height);
+          const codigo = jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
+          if (codigo && codigo.data) texto = codigo.data;
+        }
+        if (texto && lendo) {
           lendo = false;
           pararCamera();
-          qrLido = codigo.data.trim();
+          qrLido = texto.trim();
           $("qr-status").innerHTML = `<strong>QR lido com sucesso.</strong><div class="acoes"><button onclick="pedirFoto()">Tirar foto e registrar</button></div>`;
           return;
         }
       }
     } catch (e) {
+      // [v1.007] se o leitor nativo falhar, passa para o jsQR
+      if (detectorQR && typeof jsQR === "function") detectorQR = null;
       console.error("Erro na leitura do QR:", e);
     }
   }
-  requestAnimationFrame(lerFrame);
+  if (lendo) requestAnimationFrame(lerFrame);
+}
+
+// [v1.007] último recurso quando o aparelho não consegue ler o QR: digita o código impresso abaixo dele
+function digitarCodigoObra() {
+  const cod = (prompt("Digite o código da obra (impresso abaixo do QR):") || "").trim();
+  if (!cod) return;
+  qrLido = cod;
+  $("qr-status").innerHTML = `<strong>Código informado.</strong><div class="acoes"><button onclick="pedirFoto()">Tirar foto e registrar</button></div>`;
 }
 
 function pararCamera() {
@@ -1343,7 +1369,7 @@ function montarRelatorioPontos(lista, mes) {
         NOME_DIA[d.dow] + (d.feriado ? " (feriado)" : ""),
         d.marcas.map(m => `${m.hora} ${ROTULO[m.tipo]}${m.suspeito ? " ⚠" : m.offline ? " (off)" : ""}`).join(" | "),
         fhoras(d.trabalhado), fhoras(d.previsto), fhoras(d.extraMin),
-        d.faixa && d.extraMin > 0 ? FAIXA_NOME[d.faixa] : "", d.incompleto ? "incompleto" : fhoras(d.saldo)
+        d.faixa && d.extraMin > 0 ? FAIXA_NOME[d.faixa] : "", d.incompleto ? "incompleto" : fhoras(d.saldo) + (d.tolerancia ? " (tolerância)" : "") // [v1.006]
       ]);
     });
   });
@@ -1397,7 +1423,7 @@ function tabelaDias(r, rh) {
       <td class="num">${fhoras(d.trabalhado)}</td>
       <td class="num">${fhoras(d.previsto)}</td>
       <td class="num">${d.extraMin > 0 ? `${fhoras(d.extraMin)} <span class="badge ${d.faixa}">${FAIXA_NOME[d.faixa]}</span>` : "—"}</td>
-      <td class="num">${d.incompleto ? `<span class="badge">incompleto</span>` : `<span class="${d.saldo >= 0 ? "pos" : "neg"}">${fhoras(d.saldo)}</span>`}</td>
+      <td class="num">${d.incompleto ? `<span class="badge">incompleto</span>` : `<span class="${d.saldo >= 0 ? "pos" : "neg"}">${fhoras(d.saldo)}</span>${d.tolerancia ? ` <span class="badge" title="Variação de ${d.desvioMin} min dentro da tolerância da CLT">tolerância</span>` : ""}`}</td>
     </tr>`).join("")}</tbody>
   </table></div>`;
 }

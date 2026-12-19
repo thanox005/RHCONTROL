@@ -1,11 +1,10 @@
-// Service worker do RHCONTROL v1.005: guarda o app no aparelho para abrir sem internet.
+// Service worker do RHCONTROL v1.007: guarda o app no aparelho para abrir sem internet.
 // As chamadas ao servidor (Apps Script) não passam pelo cache: os registros sem sinal
 // ficam na fila do próprio app e são enviados quando a internet volta.
-const CACHE = "rhcontrol-v1.005";
-const ARQUIVOS = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+const CACHE = "rhcontrol-v1.007";
+const ARQUIVOS = ["./", "./index.html", "./jsQR.js", "./manifest.json", "./icon-192.png", "./icon-512.png"]; // [v1.007] jsQR local
 const EXTERNOS = [
-  "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js",
-  "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"
+  "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" // só o RH usa (gerar QR)
 ];
 
 self.addEventListener("install", e => {
@@ -26,7 +25,7 @@ self.addEventListener("fetch", e => {
   const url = new URL(req.url);
   if (EXTERNOS.includes(req.url)) {
     // bibliotecas do QR: usa a cópia guardada
-    e.respondWith(caches.match(req).then(r => r || fetch(req).then(resp => {
+    e.respondWith(caches.match(req, { ignoreVary: true }).then(r => r || fetch(req).then(resp => {
       const copia = resp.clone();
       caches.open(CACHE).then(c => c.put(req, copia));
       return resp;
