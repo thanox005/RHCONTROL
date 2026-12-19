@@ -176,6 +176,12 @@ tbody tr:hover{background-color:#1a2231}
 .pos{color:#34d399}
 .neg{color:#f87171}
 .aviso{color:#b4bcc9}
+/* [v1.005] modo offline */
+#barra-off{padding:10px 18px;font-size:14px;background:var(--cartao);border-bottom:2px solid var(--ocre)}
+#barra-off.alerta{border-bottom-color:var(--verm)}
+#barra-off button{margin-left:8px}
+.badge.suspeito{background:rgba(239,68,68,.18);border-color:var(--verm)}
+.badge.local{background:transparent;border-style:dashed;border-color:var(--ocre)}
 </style>
 </head>
 <body>
@@ -188,6 +194,7 @@ tbody tr:hover{background-color:#1a2231}
 </header>
 <div id="carregando" class="oculto"></div>
 <nav id="menu" class="nao-imprimir oculto"></nav>
+<div id="barra-off" class="nao-imprimir oculto"></div>
 <main id="conteudo"></main>
 <footer id="versao"></footer>
 
@@ -221,9 +228,15 @@ tbody tr:hover{background-color:#1a2231}
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 // Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
-const VERSAO = "v1.004#18/12/26";
+const VERSAO = "v1.005#18/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
+// [v1.005] modo offline
+const CHAVE_ANCORA = "rhcontrol_ancora";       // diferença entre o relógio do aparelho e o do servidor
+const CHAVE_HOJE = "rhcontrol_hoje";           // últimas batidas do dia vistas no servidor
+const CHAVE_RECUSADOS = "rhcontrol_recusados"; // registros offline que o servidor não aceitou
+const AVISO_PENDENTE_HORAS = 24;               // avisa quando há registro guardado há mais de 1 dia
+const LOTE_ENVIO = 5;
 const ORDEM = ["entrada", "saida_intervalo", "retorno", "saida"];
 const ROTULO = { entrada: "E", saida_intervalo: "SI", retorno: "RI", saida: "S" };
 const NOME_TIPO = { entrada: "Entrada", saida_intervalo: "Saída para intervalo", retorno: "Retorno do intervalo", saida: "Saída final" };
@@ -312,20 +325,32 @@ function baixarCSV(nome, linhas) {
 /* ============================================================
    3. COMUNICAÇÃO COM O SERVIDOR
    ============================================================ */
+function erroSemRede() {
+  const e = new Error("Sem conexão com o servidor. Verifique a internet e tente de novo.");
+  e.offline = true; // [v1.005]
+  return e;
+}
+
 async function api(acao, dados = {}) {
   marcarCarregando(1);
   try {
-    let r;
+    let r, j;
+    const t0 = Date.now();
     try {
       r = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({ acao, token: sessao ? sessao.token : undefined, ...dados })
       });
+      j = await r.json();
     } catch (e) {
-      throw new Error("Sem conexão com o servidor. Verifique a internet e tente de novo.");
+      throw erroSemRede();
     }
-    const j = await r.json();
+    // [v1.005] âncora de tempo: guarda a diferença do relógio do aparelho a cada contato
+    if (j.agora) {
+      const t1 = Date.now();
+      localStorage.setItem(CHAVE_ANCORA, JSON.stringify({ desvio: Math.round((t0 + t1) / 2 - j.agora), em: t1 }));
+    }
     if (!j.ok) throw new Error(j.erro);
     return j.dados;
   } finally {
@@ -334,10 +359,14 @@ async function api(acao, dados = {}) {
 }
 
 function obterLocal() {
+  return obterPosicao().then(p => p.coords);
+}
+
+function obterPosicao() { // [v1.005] posição completa (com o horário do GPS)
   return new Promise((ok, erro) => {
     if (!navigator.geolocation) return erro(new Error("Este aparelho não tem GPS disponível."));
     navigator.geolocation.getCurrentPosition(
-      p => ok(p.coords),
+      p => ok(p),
       () => erro(new Error("Não consegui sua localização. Ative o GPS e permita o acesso.")),
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
@@ -374,8 +403,13 @@ async function iniciar() {
   if (!sessao) return telaLogin();
   try {
     eu = (await api("eu")).eu;
+    sessao.eu = eu;
+    localStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
     montarMenu();
   } catch (e) {
+    // [v1.005] sem internet: entra com os dados guardados no aparelho
+    if (e.offline && sessao.eu) { eu = sessao.eu; montarMenu(); return; }
+    if (e.offline) return telaLogin("Sem internet. Conecte-se uma vez para usar o app sem sinal depois.");
     sessao = null;
     localStorage.removeItem(CHAVE_SESSAO);
     telaLogin(e.message);
@@ -386,6 +420,7 @@ function telaLogin(msg = "") {
   $("usuario").textContent = "";
   $("btn-sair").classList.add("oculto");
   $("menu").classList.add("oculto");
+  atualizarBarra();
   conteudo.innerHTML = `
     <div class="card" style="max-width:380px;margin:30px auto">
       <h2>Entrar</h2>
@@ -400,7 +435,7 @@ function telaLogin(msg = "") {
 async function entrar() {
   try {
     const r = await api("login", { matricula: $("l-mat").value, senha: $("l-senha").value });
-    sessao = { token: r.token };
+    sessao = { token: r.token, eu: r.eu };
     localStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
     eu = r.eu;
     montarMenu();
@@ -410,6 +445,8 @@ async function entrar() {
 }
 
 async function sair() {
+  const guardados = eu ? (await filaDe(eu.matricula)).length : 0;
+  if (guardados && !confirm(`Você tem ${guardados} registro(s) de ponto guardado(s) no aparelho. Eles continuam guardados e serão enviados quando você entrar de novo neste aparelho. Sair mesmo assim?`)) return;
   try { await api("sair"); } catch (e) { /* sessão já encerrada */ }
   sessao = null;
   eu = null;
@@ -437,6 +474,7 @@ function montarMenu() {
   $("menu").innerHTML = abas.map(([k, t]) => `<button class="nav" data-aba="${k}" onclick="ir('${k}')">${t}</button>`).join("");
   $("menu").classList.remove("oculto");
   ir(abas[0][0]);
+  sincronizar(); // [v1.005]
 }
 
 function ir(aba) {
@@ -457,15 +495,29 @@ async function telaPonto() {
 }
 
 async function atualizarStatusPonto() {
-  const r = await api("bancoMes", { mes: mesAtual() });
-  const dia = r.dias.find(d => d.data === hoje());
-  const marcas = dia ? dia.marcas : [];
-  const proximo = ORDEM[marcas.length];
+  let marcas = [], semRede = false;
+  try {
+    const r = await api("bancoMes", { mes: mesAtual() });
+    const dia = r.dias.find(d => d.data === hoje());
+    marcas = dia ? dia.marcas : [];
+    localStorage.setItem(CHAVE_HOJE, JSON.stringify({ matricula: eu.matricula, data: hoje(), marcas }));
+  } catch (e) {
+    if (!e.offline) throw e;
+    // [v1.005] sem internet: usa o que já foi visto hoje no servidor
+    semRede = true;
+    const c = JSON.parse(localStorage.getItem(CHAVE_HOJE) || "null");
+    if (c && c.matricula === eu.matricula && c.data === hoje()) marcas = c.marcas;
+  }
+  const locais = (await filaDe(eu.matricula)).filter(it => iso(new Date(it.horaAparelho)) === hoje());
+  const total = marcas.length + locais.length;
+  const proximo = ORDEM[total];
 
   $("p-status").innerHTML = `
     <div class="card">
-      <p>Hoje: ${marcas.length
+      ${semRede ? `<p class="aviso">Sem internet. O registro fica guardado no aparelho e é enviado quando o sinal voltar.</p>` : ""}
+      <p>Hoje: ${total
         ? marcas.map(m => `<span class="badge">${m.hora} ${NOME_TIPO[m.tipo]}</span>`).join(" ")
+          + locais.map(it => `<span class="badge local">${horaDe(it.horaAparelho)} guardado no aparelho</span>`).join(" ")
         : "nenhuma marcação ainda"}</p>
       ${proximo
         ? `<p><strong>Próximo registro:</strong> ${NOME_TIPO[proximo]}</p>`
@@ -569,15 +621,161 @@ function pedirFoto() {
 
 async function registrarPonto(qr, foto) {
   $("qr-status").textContent = "Obtendo localização...";
-  const coords = await obterLocal();
-  $("qr-status").textContent = "Registrando...";
-  const reg = await api("pontoRegistrar", {
-    qr, foto, lat: coords.latitude, lng: coords.longitude, precisao: coords.accuracy
-  });
+  const pos = await obterPosicao();
+  const coords = pos.coords;
+  const dados = { qr, foto, lat: coords.latitude, lng: coords.longitude, precisao: coords.accuracy };
+  const fila = await filaDe(eu.matricula);
+  // [v1.005] se já há registros guardados, o novo entra na fila para manter a ordem das batidas
+  if (!fila.length && navigator.onLine !== false) {
+    $("qr-status").textContent = "Registrando...";
+    try {
+      const reg = await api("pontoRegistrar", dados);
+      fecharModal("modal-qr");
+      await atualizarStatusPonto();
+      $("p-acao").innerHTML = `<p class="sucesso">✔ ${escapar(reg.tipo)} registrada às ${escapar(reg.hora)}</p>`;
+      return;
+    } catch (e) {
+      if (!e.offline) throw e;
+    }
+  }
+  const ultimo = fila[fila.length - 1];
+  if (ultimo && Date.now() - ultimo.horaAparelho < 60000) throw new Error("Aguarde 1 minuto para registrar de novo.");
+  const ancora = JSON.parse(localStorage.getItem(CHAVE_ANCORA) || "null");
+  const item = {
+    ...dados, idLocal: novoIdLocal(), matricula: eu.matricula,
+    horaAparelho: Date.now(), gpsHora: pos.timestamp || "",
+    desvioAncora: ancora ? ancora.desvio : "", ancoraEm: ancora ? ancora.em : ""
+  };
+  await filaGuardar(item);
   fecharModal("modal-qr");
-  await atualizarStatusPonto();
-  $("p-acao").innerHTML = `<p class="sucesso">✔ ${escapar(reg.tipo)} registrada às ${escapar(reg.hora)}</p>`;
+  await atualizarStatusPonto().catch(() => {});
+  $("p-acao").innerHTML = `<p class="sucesso">✔ Ponto guardado no aparelho às ${horaDe(item.horaAparelho)}.</p>
+    <p class="aviso">Será enviado sozinho quando houver internet. Não desinstale o app nem limpe os dados do navegador até lá.</p>`;
+  atualizarBarra();
+  sincronizar();
 }
+
+/* ============================================================
+   5b. [v1.005] MODO OFFLINE: fila no aparelho (IndexedDB) e envio em lote
+   ============================================================ */
+let bancoFila = null;
+let sincronizando = false;
+
+function horaDe(ms) {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function novoIdLocal() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return "L" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+
+function filaAbrir() {
+  if (bancoFila) return Promise.resolve(bancoFila);
+  return new Promise((ok, erro) => {
+    if (!window.indexedDB) return erro(new Error("Este navegador não permite guardar registros sem internet."));
+    const req = indexedDB.open("rhcontrol", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("fila", { keyPath: "idLocal" });
+    req.onsuccess = () => { bancoFila = req.result; ok(bancoFila); };
+    req.onerror = () => erro(req.error);
+  });
+}
+
+async function filaOp(modo, fn) {
+  const db = await filaAbrir();
+  return new Promise((ok, erro) => {
+    const tx = db.transaction("fila", modo);
+    const req = fn(tx.objectStore("fila"));
+    tx.oncomplete = () => ok(req ? req.result : undefined);
+    tx.onerror = () => erro(tx.error);
+  });
+}
+
+async function filaDe(matricula) {
+  try {
+    const todos = await filaOp("readonly", st => st.getAll());
+    return todos.filter(it => String(it.matricula) === String(matricula)).sort((a, b) => a.horaAparelho - b.horaAparelho);
+  } catch (e) {
+    return [];
+  }
+}
+function filaGuardar(item) { return filaOp("readwrite", st => st.put(item)); }
+function filaApagar(idLocal) { return filaOp("readwrite", st => st.delete(idLocal)); }
+
+async function sincronizar() {
+  if (sincronizando || !sessao || !eu) return;
+  sincronizando = true;
+  let enviados = 0;
+  try {
+    let fila = await filaDe(eu.matricula);
+    while (fila.length) {
+      const lote = fila.slice(0, LOTE_ENVIO);
+      const r = await api("pontoLote", { itens: lote, relogio: Date.now() });
+      let avancou = false;
+      for (const res of r.resultados) {
+        if (res.ok) { await filaApagar(res.idLocal); enviados++; avancou = true; }
+        else if (res.definitivo) {
+          const it = lote.find(x => x.idLocal === res.idLocal);
+          const rec = JSON.parse(localStorage.getItem(CHAVE_RECUSADOS) || "[]");
+          rec.push({ matricula: eu.matricula, quando: it ? it.horaAparelho : Date.now(), erro: res.erro });
+          localStorage.setItem(CHAVE_RECUSADOS, JSON.stringify(rec.slice(-20)));
+          await filaApagar(res.idLocal);
+          avancou = true;
+        }
+      }
+      if (!avancou) break; // erro temporário: tenta de novo mais tarde
+      fila = await filaDe(eu.matricula);
+    }
+  } catch (e) {
+    if (!e.offline && /expirada|não permitido/i.test(e.message)) {
+      const n = (await filaDe(eu.matricula)).length;
+      sessao = null;
+      localStorage.removeItem(CHAVE_SESSAO);
+      sincronizando = false;
+      return telaLogin(`Sua sessão expirou. Entre de novo para enviar ${n} registro(s) guardado(s) no aparelho.`);
+    }
+  }
+  sincronizando = false;
+  atualizarBarra();
+  if (enviados && $("p-status")) atualizarStatusPonto().catch(() => {});
+}
+
+async function atualizarBarra() {
+  const barra = $("barra-off");
+  if (!eu || !sessao) { barra.classList.add("oculto"); return; }
+  const fila = await filaDe(eu.matricula);
+  const rec = JSON.parse(localStorage.getItem(CHAVE_RECUSADOS) || "[]").filter(x => String(x.matricula) === String(eu.matricula));
+  const partes = [];
+  let alerta = false;
+  if (navigator.onLine === false) partes.push("Sem internet.");
+  if (fila.length) {
+    const horas = (Date.now() - fila[0].horaAparelho) / 3600000;
+    if (horas > AVISO_PENDENTE_HORAS) {
+      alerta = true;
+      partes.push(`Você tem ${fila.length} registro(s) de ponto guardado(s) desde ${new Date(fila[0].horaAparelho).toLocaleDateString("pt-BR")}. Conecte-se à internet para enviá-los ao RH.`);
+    } else {
+      partes.push(`${fila.length} registro(s) de ponto guardado(s) no aparelho, aguardando internet.`);
+    }
+  }
+  if (rec.length) {
+    alerta = true;
+    partes.push(`${rec.length} registro(s) guardado(s) foram recusados: ${rec.map(x => `${new Date(x.quando).toLocaleString("pt-BR").slice(0, 17)} (${escapar(x.erro)})`).join("; ")}. Procure o RH. <button class="mini" onclick="limparRecusados()">Ok</button>`);
+  }
+  barra.innerHTML = partes.join(" ");
+  barra.classList.toggle("alerta", alerta);
+  barra.classList.toggle("oculto", !partes.length);
+}
+
+function limparRecusados() {
+  const rec = JSON.parse(localStorage.getItem(CHAVE_RECUSADOS) || "[]").filter(x => !eu || String(x.matricula) !== String(eu.matricula));
+  localStorage.setItem(CHAVE_RECUSADOS, JSON.stringify(rec));
+  atualizarBarra();
+}
+
+window.addEventListener("online", () => { atualizarBarra(); sincronizar(); });
+window.addEventListener("offline", atualizarBarra);
+setInterval(() => { sincronizar(); }, 60000);
 
 /* ============================================================
    6. FUNCIONÁRIO - MEUS REGISTROS
@@ -1143,7 +1341,7 @@ function montarRelatorioPontos(lista, mes) {
       linhas.push([
         x.colaborador.matricula, x.colaborador.nome, fdata(d.data),
         NOME_DIA[d.dow] + (d.feriado ? " (feriado)" : ""),
-        d.marcas.map(m => `${m.hora} ${ROTULO[m.tipo]}`).join(" | "),
+        d.marcas.map(m => `${m.hora} ${ROTULO[m.tipo]}${m.suspeito ? " ⚠" : m.offline ? " (off)" : ""}`).join(" | "),
         fhoras(d.trabalhado), fhoras(d.previsto), fhoras(d.extraMin),
         d.faixa && d.extraMin > 0 ? FAIXA_NOME[d.faixa] : "", d.incompleto ? "incompleto" : fhoras(d.saldo)
       ]);
@@ -1151,6 +1349,7 @@ function montarRelatorioPontos(lista, mes) {
   });
   const html = `
     <h3>Relatório de pontos · ${mesNome(mes)}</h3>
+    <p class="aviso">(off) = registrado sem internet. ⚠ = registrado sem internet com diferença de relógio acima de 5 min ou fora da obra: revisar.</p>
     ${linhas.length ? `<div class="tab"><table>
       <thead><tr>${cabecalho.map((c, i) => `<th class="${colNum.includes(i) ? "num" : ""}">${c}</th>`).join("")}</tr></thead>
       <tbody>${linhas.map(l => `<tr>${l.map((c, i) => `<td class="${colNum.includes(i) ? "num" : ""}">${escapar(c)}</td>`).join("")}</tr>`).join("")}</tbody>
@@ -1191,7 +1390,7 @@ function tabelaDias(r, rh) {
       <td>${fdata(d.data)} <span class="aviso" style="margin:0">${NOME_DIA[d.dow].slice(0, 3)}</span>
         ${d.feriado ? `<span class="badge feriado">feriado</span>` : ""}</td>
       <td>${d.marcas.map(m => `
-        <span class="badge">${m.hora} ${ROTULO[m.tipo]}
+        <span class="badge ${rh && m.suspeito ? "suspeito" : ""}" title="${escapar(m.verificacao || "")}">${m.hora} ${ROTULO[m.tipo]}${m.origem === "offline" ? (rh && m.suspeito ? " ⚠ offline" : " (offline)") : ""}
           ${rh ? `<a href="#" class="nao-imprimir" onclick="event.preventDefault();excluirMarcacao('${m.id}')">×</a>` : ""}
           ${rh && m.fotoUrl ? `<a href="${escapar(m.fotoUrl)}" target="_blank" class="nao-imprimir">foto</a>` : ""}
         </span>`).join(" ")}</td>
