@@ -1,7 +1,7 @@
-// Service worker do RHCONTROL v1.010: guarda o app no aparelho para abrir sem internet.
+// Service worker do RHCONTROL v1.011: guarda o app no aparelho para abrir sem internet.
 // As chamadas ao servidor (Apps Script) não passam pelo cache: os registros sem sinal
 // ficam na fila do próprio app e são enviados quando a internet volta.
-const CACHE = "rhcontrol-v1.010";
+const CACHE = "rhcontrol-v1.011";
 const ARQUIVOS = ["./", "./index.html", "./jsQR.js", "./manifest.json", "./icon-192.png", "./icon-512.png"]; // [v1.007] jsQR local
 const EXTERNOS = [
   "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" // só o RH usa (gerar QR)
@@ -70,7 +70,7 @@ function op(db, loja, modo, fn) {
   });
 }
 
-async function enviarFila() {
+async function enviarFila(esperas) {
   const db = await abrirBanco();
   const sessao = await op(db, "cfg", "readonly", st => st.get("sessao"));
   if (!sessao || !sessao.token || !sessao.api) return; // sem login guardado: envia ao abrir o app
@@ -80,13 +80,9 @@ async function enviarFila() {
       .sort((a, b) => a.horaAparelho - b.horaAparelho);
     if (!fila.length) return;
     const lote = fila.slice(0, LOTE_SW);
-    // falha de rede aqui gera erro, e o navegador tenta de novo mais tarde
-    const resp = await fetch(sessao.api, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ acao: "pontoLote", token: sessao.token, itens: lote, relogio: Date.now() })
-    });
-    const j = await resp.json();
+    // [v1.011] a internet costuma demorar alguns segundos para funcionar depois que o sinal volta:
+    // tenta várias vezes antes de devolver o erro (aí o Chrome agenda nova tentativa)
+    const j = await postarComRetentativas(sessao.api, { acao: "pontoLote", token: sessao.token, itens: lote }, esperas);
     if (!j.ok) return; // ex.: sessão expirada: o app pede login quando for aberto
     let avancou = false;
     const recusados = [];
@@ -108,11 +104,40 @@ async function enviarFila() {
   }
 }
 
-function enviarComTrava() {
-  if (self.navigator && navigator.locks) return navigator.locks.request("rhcontrol-fila", () => enviarFila());
-  return enviarFila();
+const ESPERAS_SYNC = [0, 3000, 7000, 15000, 30000, 45000];            // ~1min40s (o Chrome repete depois)
+const ESPERAS_LONGAS = [0, 3000, 7000, 15000, 30000, 45000, 60000, 60000]; // ~3min40s, ao fechar o app
+
+async function postarComRetentativas(url, corpo, esperas) {
+  let ultimoErro = null;
+  for (const ms of esperas) {
+    if (ms) await new Promise(r => setTimeout(r, ms));
+    try {
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ ...corpo, relogio: Date.now() })
+      });
+      return await resp.json();
+    } catch (e) { ultimoErro = e; }
+  }
+  throw ultimoErro || new Error("sem rede");
+}
+
+function enviarComTrava(esperas = ESPERAS_SYNC) {
+  if (self.navigator && navigator.locks) return navigator.locks.request("rhcontrol-fila", () => enviarFila(esperas));
+  return enviarFila(esperas);
 }
 
 self.addEventListener("sync", e => {
   if (e.tag === "rhcontrol-fila") e.waitUntil(enviarComTrava());
+});
+
+// [v1.011] reserva: verificação periódica do Chrome (app instalado)
+self.addEventListener("periodicsync", e => {
+  if (e.tag === "rhcontrol-fila-periodico") e.waitUntil(enviarComTrava().catch(() => {}));
+});
+
+// [v1.011] o app avisa ao ser minimizado ou fechado: o service worker tenta enviar enquanto pode
+self.addEventListener("message", e => {
+  if (e.data === "rhcontrol-enviar") e.waitUntil(enviarComTrava(ESPERAS_LONGAS).catch(() => {}));
 });

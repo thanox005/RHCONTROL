@@ -230,7 +230,7 @@ tbody tr:hover{background-color:#1a2231}
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 // Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
-const VERSAO = "v1.010#19/12/26";
+const VERSAO = "v1.011#19/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 // [v1.005] modo offline
@@ -498,6 +498,7 @@ function montarMenu() {
   ir(abas[0][0]);
   sessaoParaSW(); // [v1.010]
   sincronizar(); // [v1.005]
+  filaDe(eu.matricula).then(f => { if (f.length) pedirEnvioSegundoPlano(); }); // [v1.011]
 }
 
 function ir(aba) {
@@ -759,7 +760,7 @@ async function registrarPonto(qr, foto) {
     desvioAncora: ancora ? ancora.desvio : "", ancoraEm: ancora ? ancora.em : ""
   };
   await filaGuardar(item);
-  pedirEnvioSegundoPlano(); // [v1.010]
+  await pedirEnvioSegundoPlano(); // [v1.010]
   fecharModal("modal-qr");
   await atualizarStatusPonto().catch(() => {});
   $("p-acao").innerHTML = `<p class="sucesso">✔ Ponto guardado no aparelho às ${horaDe(item.horaAparelho)}.</p>
@@ -828,11 +829,36 @@ function sessaoParaSW() {
   filaOp("readwrite", st => dados ? st.put(dados, "sessao") : st.delete("sessao"), "cfg").catch(() => {});
 }
 
-function pedirEnvioSegundoPlano() {
-  if (!("serviceWorker" in navigator)) return;
-  navigator.serviceWorker.ready
-    .then(reg => reg.sync && reg.sync.register("rhcontrol-fila"))
-    .catch(() => { /* navegador sem envio em segundo plano (ex.: iPhone): envia ao abrir o app */ });
+// [v1.011] guarda se o envio automático foi aceito pelo aparelho, para mostrar na barra
+const CHAVE_ENVIO_AUTO = "rhcontrol_envio_auto";
+async function pedirEnvioSegundoPlano() {
+  let estado = "indisponivel";
+  try {
+    if (!("serviceWorker" in navigator)) throw new Error("sem service worker");
+    const reg = await navigator.serviceWorker.ready;
+    if (!reg.sync) throw new Error("sem sync");
+    await reg.sync.register("rhcontrol-fila");
+    estado = "ativo";
+    // reserva: verificação periódica (só no app instalado, quando o Chrome permitir)
+    if (reg.periodicSync) {
+      try {
+        const perm = await navigator.permissions.query({ name: "periodic-background-sync" });
+        if (perm.state === "granted") await reg.periodicSync.register("rhcontrol-fila-periodico", { minInterval: 15 * 60 * 1000 });
+      } catch (e) { /* sem periódico */ }
+    }
+  } catch (e) {
+    estado = /disabled|denied|permission/i.test(e.message || "") ? "bloqueado" : "indisponivel";
+  }
+  localStorage.setItem(CHAVE_ENVIO_AUTO, estado);
+  return estado;
+}
+
+// [v1.011] ao sair do app com pontos guardados, o service worker continua tentando por alguns minutos
+async function avisarSW() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    if (reg.active) reg.active.postMessage("rhcontrol-enviar");
+  } catch (e) { /* sem service worker */ }
 }
 
 // registros recusados pelo servidor durante o envio em segundo plano
@@ -908,6 +934,11 @@ async function atualizarBarra() {
     } else {
       partes.push(`${fila.length} registro(s) de ponto guardado(s) no aparelho, aguardando internet.`);
     }
+    // [v1.011] diz se este aparelho envia sozinho
+    const auto = localStorage.getItem(CHAVE_ENVIO_AUTO);
+    if (auto === "ativo") partes.push("Envio automático ativado: vai sozinho quando a internet voltar.");
+    else if (auto === "bloqueado") partes.push("O envio automático está bloqueado no Chrome (Configurações do site > Sincronização em segundo plano). Abra o app com internet para enviar.");
+    else if (auto) partes.push("Este aparelho só envia com o app aberto.");
   }
   if (rec.length) {
     alerta = true;
@@ -925,6 +956,15 @@ function limparRecusados() {
 }
 
 window.addEventListener("online", () => { atualizarBarra(); sincronizar(); });
+// [v1.011] ao minimizar ou fechar o app com pontos guardados: renova o pedido de envio automático
+// (sem esperar nada antes: ao fechar, a página some em instantes; o service worker confere a fila)
+function aoSairDoApp() {
+  if (!eu) return;
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage("rhcontrol-enviar");
+  pedirEnvioSegundoPlano();
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") aoSairDoApp(); });
+window.addEventListener("pagehide", aoSairDoApp);
 window.addEventListener("offline", atualizarBarra);
 setInterval(() => { sincronizar(); }, 60000);
 
