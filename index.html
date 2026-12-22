@@ -229,7 +229,7 @@ tbody tr:hover{background-color:#1a2231}
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 // Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
-const VERSAO = "v1.013#19/12/26";
+const VERSAO = "v1.014#21/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 // [v1.005] modo offline
@@ -242,6 +242,7 @@ const ORDEM = ["entrada", "saida_intervalo", "retorno", "saida"];
 const ROTULO = { entrada: "E", saida_intervalo: "SI", retorno: "RI", saida: "S" };
 const NOME_TIPO = { entrada: "Entrada", saida_intervalo: "Saída para intervalo", retorno: "Retorno do intervalo", saida: "Saída final" };
 const FAIXA_NOME = { f50: "50%", f90: "90%", f100: "100%" };
+const NOME_ABONO = { atestado: "Atestado", abono: "Abono" }; // [v1.014]
 const NOME_DIA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0];
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -311,7 +312,37 @@ function opcaoColab(todos = false) {
 }
 function fecharModal(id) { $(id).classList.remove("aberto"); }
 function mostrarErro(e) {
+  // [v1.014] sem internet: o app abriu, mas as telas do RH precisam do servidor
+  if (e && e.offline) {
+    const aba = (document.querySelector("button.nav.ativo") || {}).dataset;
+    conteudo.innerHTML = `<div class="card"><p><strong>Você está sem internet.</strong></p>
+      <p class="aviso">O app abriu normalmente. ${eu && eu.perfil === "rh"
+        ? "As telas do RH (colaboradores, marcações, banco, relatórios) buscam os dados no servidor e só carregam com internet. O registro de ponto dos funcionários funciona sem internet."
+        : "Esta tela precisa de internet. O registro de ponto funciona sem internet e é enviado quando o sinal voltar."}</p>
+      ${aba && aba.aba ? `<div class="acoes"><button class="sec" onclick="ir('${aba.aba}')">Tentar de novo</button></div>` : ""}</div>`;
+    return;
+  }
   conteudo.innerHTML = `<div class="card"><p class="erro">${escapar(e.message)}</p></div>`;
+}
+
+// [v1.014] mostra no rodapé se o app já está guardado no aparelho para abrir sem internet
+async function conferirModoOffline() {
+  let msg;
+  try {
+    const caminho = location.pathname;
+    if (!("serviceWorker" in navigator) || !window.caches) msg = "sem internet: este navegador não guarda o app";
+    else if (!/\/$|\.html$/.test(caminho)) msg = "sem internet: abra pelo ícone ou pelo endereço com / no final";
+    else {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const nomes = (await caches.keys()).filter(k => k.startsWith("rhcontrol-"));
+      let guardado = false;
+      for (const n of nomes) { const c = await caches.open(n); if (await c.match("./index.html", { ignoreSearch: true, ignoreVary: true }) || await c.match("./", { ignoreVary: true })) guardado = true; }
+      if (!reg || !guardado) msg = "sem internet: ainda não está pronto (abra de novo com internet)";
+      else if (!navigator.serviceWorker.controller) msg = "sem internet: quase pronto (feche e abra o app de novo)";
+      else msg = "sem internet: pronto ✓";
+    }
+  } catch (e) { msg = "sem internet: não foi possível conferir"; }
+  $("versao").textContent = VERSAO + " · " + msg;
 }
 function marcarCarregando(delta) {
   pendentes = Math.max(0, pendentes + delta);
@@ -560,29 +591,33 @@ async function atualizarStatusPonto() {
   await desenharStatusPonto(marcasGuardadasHoje(), false);
   try {
     const r = await api("bancoMes", { mes: mesAtual() }, 10000);
+    // [v1.014] o servidor diz em qual turno cai a próxima batida (turno da noite continua depois da meia-noite)
+    const t = r.turno || null;
     const dia = r.dias.find(d => d.data === hoje());
-    const marcas = dia ? dia.marcas : [];
-    localStorage.setItem(CHAVE_HOJE, JSON.stringify({ matricula: eu.matricula, data: hoje(), marcas }));
-    if ($("p-status")) await desenharStatusPonto(marcas, false);
+    const marcas = t ? t.marcas : (dia ? dia.marcas : []);
+    localStorage.setItem(CHAVE_HOJE, JSON.stringify({ matricula: eu.matricula, data: hoje(), marcas: t && t.data !== hoje() ? [] : marcas }));
+    if ($("p-status")) await desenharStatusPonto(marcas, false, t);
   } catch (e) {
     if (!e.offline) throw e;
     if ($("p-status")) await desenharStatusPonto(marcasGuardadasHoje(), true);
   }
 }
 
-async function desenharStatusPonto(marcas, semRede) {
+async function desenharStatusPonto(marcas, semRede, turno) {
   if (!$("p-status")) return;
-  const locais = (await filaDe(eu.matricula)).filter(it => iso(new Date(it.horaAparelho)) === hoje());
+  const dataTurno = turno ? turno.data : hoje(); // [v1.014]
+  const locais = (await filaDe(eu.matricula)).filter(it => iso(new Date(it.horaAparelho)) >= dataTurno);
   const total = marcas.length + locais.length;
   // [v1.013] dia sem intervalo na jornada (ex.: sábado 08-12): a 2ª batida é a saída final, como no servidor
-  const jDia = eu && eu.jornada && eu.jornada.dias ? eu.jornada.dias[String(new Date().getDay())] : null;
-  const proximo = total === 1 && jDia && !jDia.saidaIntervalo ? "saida" : ORDEM[total];
+  const [ta, tm, td] = dataTurno.split("-").map(Number);
+  const jDia = eu && eu.jornada && eu.jornada.dias ? eu.jornada.dias[String(new Date(ta, tm - 1, td).getDay())] : null;
+  const proximo = turno && !locais.length ? turno.proximo : (total === 1 && jDia && !jDia.saidaIntervalo ? "saida" : ORDEM[total]);
 
   $("p-status").innerHTML = `
     <div class="card">
       ${semRede ? `<p class="aviso">Sem internet. O registro fica guardado no aparelho e é enviado quando o sinal voltar.</p>` : ""}
-      <p>Hoje: ${total
-        ? marcas.map(m => `<span class="badge">${m.hora} ${NOME_TIPO[m.tipo]}</span>`).join(" ")
+      <p>${dataTurno !== hoje() ? `Turno iniciado em ${fdata(dataTurno)}` : "Hoje"}: ${total
+        ? marcas.map(m => `<span class="badge">${m.hora}${m.diaSeguinte ? " (+1)" : ""} ${NOME_TIPO[m.tipo]}</span>`).join(" ")
           + locais.map(it => `<span class="badge local">${horaDe(it.horaAparelho)} guardado no aparelho</span>`).join(" ")
         : "nenhuma marcação ainda"}</p>
       ${proximo
@@ -1030,7 +1065,7 @@ async function telaMeus() {
 
 async function carregarMeus() {
   const r = await api("bancoMes", { mes: $("mm-mes").value });
-  $("mm-area").innerHTML = blocoResumo(r, false) + tabelaDias(r, false) + tabelaAjustes(r, false);
+  $("mm-area").innerHTML = blocoResumo(r, false) + tabelaDias(r, false) + tabelaAjustes(r, false) + tabelaAbonos(r, false);
 }
 
 /* ============================================================
@@ -1095,7 +1130,11 @@ async function telaColaboradores() {
           </select></div>
       </div>
       <h3 style="margin-top:18px">Jornada por dia da semana</h3>
-      <p class="aviso">Marque só os dias em que a pessoa trabalha. Dia sem marcação é folga, e trabalhar nele gera hora extra.</p>
+      <p class="aviso">Marque só os dias em que a pessoa trabalha. Dia sem marcação é folga, e trabalhar nele gera hora extra. Turno da noite: pode passar da meia-noite (ex.: 22:00 às 06:00).</p>
+      ${editando ? `<div class="grid" style="margin-top:8px">
+        <div><label>Se mudar a jornada, vale a partir de</label><input id="c-jdesde" type="date" value="${hoje()}"></div>
+        <div><p class="aviso" style="margin-top:22px">${c.jornadaDesde ? (c.jornadaDesde > hoje() ? `Já existe mudança de jornada marcada para ${fdata(c.jornadaDesde)}.` : `Jornada atual vale desde ${fdata(c.jornadaDesde)}.`) : ""} Os dias antes da data continuam com a jornada anterior.</p></div>
+      </div>` : ""}
       <div class="tab"><table>
         <thead><tr><th>Dia</th><th>Entrada</th><th>Saída almoço</th><th>Volta almoço</th><th>Saída</th></tr></thead>
         <tbody>${linhasJornada((c.jornada && c.jornada.dias) || JORNADA_PADRAO)}</tbody>
@@ -1161,7 +1200,8 @@ async function salvarColaborador() {
       perfil: $("c-perfil").value,
       senha: $("c-senha").value,
       ativo: $("c-ativo").value === "1",
-      jornada: lerJornadaForm()
+      jornada: lerJornadaForm(),
+      jornadaDesde: $("c-jdesde") ? $("c-jdesde").value : "" // [v1.014]
     });
     colabEdit = null;
     telaColaboradores();
@@ -1304,7 +1344,7 @@ async function telaMarcacoes() {
     <div class="card" id="m-area"></div>
     <div class="card nao-imprimir">
       <h3>Incluir marcação manual</h3>
-      <p class="aviso">Lançamento feito pelo RH. Fica registrado no histórico com o motivo.</p>
+      <p class="aviso">Lançamento feito pelo RH. Fica registrado no histórico com o motivo. Turno da noite: use a data em que a batida aconteceu (a madrugada é o dia seguinte); o sistema junta ao turno que começou na véspera.</p>
       <div class="grid" style="margin-top:12px">
         <div><label>Data</label><input id="mi-data" type="date" value="${hoje()}"></div>
         <div><label>Hora</label><input id="mi-hora" type="time"></div>
@@ -1379,6 +1419,18 @@ async function telaBanco() {
       </div>
       <div class="acoes"><button onclick="registrarAjuste()">Registrar ajuste</button></div>
       <p class="erro" id="ab-erro"></p>
+    </div>
+    <div class="card nao-imprimir">
+      <h3>Atestado ou abono</h3>
+      <p class="aviso">O dia deixa de descontar do banco. Deixe as horas em branco para o dia inteiro, ou informe só as horas cobertas (ex.: 02:00 de consulta).</p>
+      <div class="grid" style="margin-top:12px">
+        <div><label>Data</label><input id="at-data" type="date" value="${hoje()}"></div>
+        <div><label>Tipo</label><select id="at-tipo"><option value="atestado">Atestado</option><option value="abono">Abono</option></select></div>
+        <div><label>Horas (opcional)</label><input id="at-horas" placeholder="dia inteiro"></div>
+        <div><label>Motivo</label><input id="at-motivo"></div>
+      </div>
+      <div class="acoes"><button onclick="registrarAbono()">Lançar</button></div>
+      <p class="erro" id="at-erro"></p>
     </div>`;
   await carregarBanco();
 }
@@ -1398,7 +1450,37 @@ async function carregarBanco() {
       <button class="sec mini" onclick="salvarDestino('${escapar(matricula)}','${mes}')">Salvar destino</button>
     </div>
     ${tabelaDias(r, true)}
-    ${tabelaAjustes(r, true)}`;
+    ${tabelaAjustes(r, true)}
+    ${tabelaAbonos(r, true)}`;
+}
+
+// [v1.014] atestado ou abono
+async function registrarAbono() {
+  try {
+    await api("abonoRegistrar", {
+      matricula: $("b-colab").value,
+      data: $("at-data").value,
+      tipo: $("at-tipo").value,
+      horas: $("at-horas").value,
+      motivo: $("at-motivo").value
+    });
+    $("at-erro").textContent = "";
+    $("at-horas").value = "";
+    $("at-motivo").value = "";
+    await carregarBanco();
+  } catch (e) {
+    $("at-erro").textContent = e.message;
+  }
+}
+
+async function excluirAbono(id) {
+  if (!confirm("Excluir este atestado ou abono? O dia volta a descontar.")) return;
+  try {
+    await api("abonoExcluir", { id });
+    await carregarBanco();
+  } catch (e) {
+    alert(e.message);
+  }
 }
 
 async function salvarDestino(matricula, mes) {
@@ -1557,15 +1639,17 @@ async function gerarRelatorio() {
 }
 
 function montarRelatorioHoras(lista, mes) {
-  const cabecalho = ["Matrícula", "Nome", "Departamento", "Horas 50%", "Horas 90%", "Horas 100%", "Destino", "Valor a pagar", "Banco do mês (h)", "Dias sem saída"];
-  const colNum = [3, 4, 5, 7, 8];
+  const cabecalho = ["Matrícula", "Nome", "Departamento", "Horas 50%", "Horas 90%", "Horas 100%", "Horas noturnas", "Adicional noturno", "Destino", "Valor a pagar", "Banco do mês (h)", "Faltas", "Dias sem saída"];
+  const colNum = [3, 4, 5, 6, 7, 9, 10];
   const linhas = lista.map(x => {
     const r = x.resumo;
     return [
       x.colaborador.matricula, x.colaborador.nome, x.colaborador.departamento,
       fhoras(r.minutos50), fhoras(r.minutos90), fhoras(r.minutos100),
+      fhoras(r.minutosNoturno), fnum(r.valorNoturno), // [v1.014]
       r.destino === "banco" ? "Banco" : "Pagamento",
       fnum(r.valorPagar), fhoras(x.saldoMes),
+      (x.faltas || []).map(fdata).join(", "),
       (x.incompletos || []).map(fdata).join(", ")
     ];
   });
@@ -1575,9 +1659,10 @@ function montarRelatorioHoras(lista, mes) {
     <div class="tab"><table>
       <thead><tr>${cabecalho.map((c, i) => `<th class="${colNum.includes(i) ? "num" : ""}">${c}</th>`).join("")}</tr></thead>
       <tbody>${linhas.map(l => `<tr>${l.map((c, i) => `<td class="${colNum.includes(i) ? "num" : ""}">${escapar(c)}</td>`).join("")}</tr>`).join("")}</tbody>
-      <tfoot><tr><td colspan="7">Total a pagar no mês</td><td class="num">${fmoeda(totalPagar)}</td><td colspan="2"></td></tr></tfoot>
+      <tfoot><tr><td colspan="9">Total a pagar no mês</td><td class="num">${fmoeda(totalPagar)}</td><td colspan="3"></td></tr></tfoot>
     </table></div>
-    <p class="aviso">Horas extras a 50% = 1,5×; 90% = 1,9×; 100% = 2×. Valores arredondados para cima por faixa. Valor/hora = salário ÷ divisor (jornada semanal × 5).</p>`;
+    <p class="aviso">Horas extras a 50% = 1,5×; 90% = 1,9×; 100% = 2×. Valores arredondados para cima por faixa. Valor/hora = salário ÷ divisor (jornada semanal × 5).
+      Noite (22h às 5h): hora de 52min30s e adicional de 20%, já somado no valor a pagar (inclusive com destino banco). Faltas sem atestado descontam do banco.</p>`;
   return { tipo: "horas", mes, cabecalho, linhas, html };
 }
 
@@ -1590,15 +1675,16 @@ function montarRelatorioPontos(lista, mes) {
       linhas.push([
         x.colaborador.matricula, x.colaborador.nome, fdata(d.data),
         NOME_DIA[d.dow] + (d.feriado ? " (feriado)" : ""),
-        d.marcas.map(m => `${m.hora} ${ROTULO[m.tipo]}${m.suspeito ? " ⚠" : m.offline ? " (off)" : ""}`).join(" | "),
+        d.falta ? "sem batida" : d.marcas.map(m => `${m.hora}${m.diaSeguinte ? "(+1)" : ""} ${ROTULO[m.tipo]}${m.suspeito ? " ⚠" : m.offline ? " (off)" : ""}`).join(" | "),
         fhoras(d.trabalhado), fhoras(d.previsto), fhoras(d.extraMin),
         d.faixa && d.extraMin > 0 ? FAIXA_NOME[d.faixa] : "", d.incompleto ? "incompleto" : fhoras(d.saldo) + (d.tolerancia ? " (tolerância)" : "") // [v1.006]
+          + (d.abono ? ` (${NOME_ABONO[d.abono.tipo] || "abono"})` : d.falta ? " (falta)" : "") + (d.noturno > 0 ? ` (noturno ${fhoras(d.noturno)})` : "") // [v1.014]
       ]);
     });
   });
   const html = `
     <h3>Relatório de pontos · ${mesNome(mes)}</h3>
-    <p class="aviso">(off) = registrado sem internet. ⚠ = registrado sem internet com diferença de relógio acima de 5 min ou fora da obra: revisar.</p>
+    <p class="aviso">(off) = registrado sem internet. ⚠ = registrado sem internet com diferença de relógio acima de 5 min ou fora da obra: revisar. (+1) = madrugada do dia seguinte, no turno da noite.</p>
     ${linhas.length ? `<div class="tab"><table>
       <thead><tr>${cabecalho.map((c, i) => `<th class="${colNum.includes(i) ? "num" : ""}">${c}</th>`).join("")}</tr></thead>
       <tbody>${linhas.map(l => `<tr>${l.map((c, i) => `<td class="${colNum.includes(i) ? "num" : ""}">${escapar(c)}</td>`).join("")}</tr>`).join("")}</tbody>
@@ -1625,28 +1711,49 @@ function blocoResumo(r, rh) {
       <div class="caixa"><small>Extra 100%</small><strong>${fhoras(res.minutos100)}</strong></div>
       <div class="caixa"><small>Saldo do mês</small><strong class="${r.saldoMes >= 0 ? "pos" : "neg"}">${fhoras(r.saldoMes)}</strong></div>
       <div class="caixa"><small>Banco total</small><strong class="${r.saldoTotal >= 0 ? "pos" : "neg"}">${fhoras(r.saldoTotal)}</strong></div>
+      ${res.minutosNoturno > 0 ? `<div class="caixa"><small>Horas noturnas</small><strong>${fhoras(res.minutosNoturno)}</strong></div>` : ""}
+      ${rh && res.valorNoturno > 0 ? `<div class="caixa"><small>Adicional noturno</small><strong>${fmoeda(res.valorNoturno)}</strong></div>` : ""}
       ${rh ? `<div class="caixa"><small>Valor a pagar</small><strong>${fmoeda(res.valorPagar)}</strong></div>` : ""}
     </div>
+    ${res.faltas ? `<p class="erro">${res.faltas} falta(s) no mês: ${(r.dias || []).filter(d => d.falta && !d.abono).map(d => fdata(d.data)).join(", ")}. Cada falta desconta as horas previstas do banco${rh ? "; com atestado ou abono, o dia não desconta" : ""}.</p>` : ""}
     ${res.destino ? `<p class="aviso">Destino das extras neste mês: ${res.destino === "banco" ? "banco de horas" : "pagamento"}</p>` : ""}
     ${(() => { const inc = (r.dias || []).filter(d => d.incompleto); return inc.length ? `<p class="erro">${inc.length} dia(s) sem a saída: ${inc.map(d => fdata(d.data)).join(", ")}. Esses dias ficam fora da conta até o RH lançar a marcação.</p>` : ""; })()}`;
 }
 
 function tabelaDias(r, rh) {
   if (!r.dias.length) return `<p class="vazio">Nenhuma marcação neste mês.</p>`;
+  const extraDia = d => (d.falta && !d.abono ? ` <span class="badge f100">falta</span>` : "")
+    + (d.abono ? ` <span class="badge feriado" title="${escapar(d.abono.motivo || "")}">${NOME_ABONO[d.abono.tipo] || "abono"}${d.abono.horas ? " " + fhoras(d.abono.horas) : ""}</span>` : ""); // [v1.014]
   return `<div class="tab"><table>
     <thead><tr><th>Data</th><th>Marcações</th><th class="num">Trabalhado</th><th class="num">Previsto</th><th class="num">Extra</th><th class="num">Saldo</th></tr></thead>
     <tbody>${r.dias.map(d => `<tr>
       <td>${fdata(d.data)} <span class="aviso" style="margin:0">${NOME_DIA[d.dow].slice(0, 3)}</span>
-        ${d.feriado ? `<span class="badge feriado">feriado</span>` : ""}</td>
-      <td>${d.marcas.map(m => `
-        <span class="badge ${rh && m.suspeito ? "suspeito" : ""}" title="${escapar(m.verificacao || "")}">${m.hora} ${ROTULO[m.tipo]}${m.origem === "offline" ? (rh && m.suspeito ? " ⚠ offline" : " (offline)") : ""}
+        ${d.feriado ? `<span class="badge feriado">feriado</span>` : ""}${extraDia(d)}</td>
+      <td>${d.falta ? `<span class="aviso" style="margin:0">sem batida</span>` : ""}${d.marcas.map(m => `
+        <span class="badge ${rh && m.suspeito ? "suspeito" : ""}" title="${escapar(m.verificacao || "")}">${m.hora}${m.diaSeguinte ? " (+1)" : ""} ${ROTULO[m.tipo]}${m.origem === "offline" ? (rh && m.suspeito ? " ⚠ offline" : " (offline)") : ""}
           ${rh ? `<a href="#" class="nao-imprimir" onclick="event.preventDefault();excluirMarcacao('${m.id}')">×</a>` : ""}
           ${rh && m.fotoUrl ? `<a href="${escapar(m.fotoUrl)}" target="_blank" class="nao-imprimir">foto</a>` : ""}
         </span>`).join(" ")}</td>
-      <td class="num">${fhoras(d.trabalhado)}</td>
+      <td class="num">${fhoras(d.trabalhado)}${d.noturno > 0 ? `<br><span class="aviso" style="margin:0" title="Horas entre 22h e 5h, já com a hora noturna de 52min30s">noturno ${fhoras(d.noturno)}</span>` : ""}</td>
       <td class="num">${fhoras(d.previsto)}</td>
       <td class="num">${d.extraMin > 0 ? `${fhoras(d.extraMin)} <span class="badge ${d.faixa}">${FAIXA_NOME[d.faixa]}</span>` : "—"}</td>
       <td class="num">${d.incompleto ? `<span class="badge">incompleto</span>` : `<span class="${d.saldo >= 0 ? "pos" : "neg"}">${fhoras(d.saldo)}</span>${d.tolerancia ? ` <span class="badge" title="Variação de ${d.desvioMin} min dentro da tolerância da CLT">tolerância</span>` : ""}`}</td>
+    </tr>`).join("")}</tbody>
+  </table></div>`;
+}
+
+// [v1.014] atestados e abonos do mês
+function tabelaAbonos(r, rh) {
+  if (!r.abonos || !r.abonos.length) return "";
+  return `<h3 style="margin-top:18px">Atestados e abonos</h3>
+  <div class="tab"><table>
+    <thead><tr><th>Data</th><th>Tipo</th><th>Motivo</th><th class="num">Horas</th><th></th></tr></thead>
+    <tbody>${r.abonos.map(a => `<tr>
+      <td>${fdata(a.data)}</td>
+      <td>${NOME_ABONO[a.tipo] || escapar(a.tipo)}</td>
+      <td>${escapar(a.motivo)}</td>
+      <td class="num">${a.horas ? fhoras(a.horas) : "dia inteiro"}</td>
+      <td>${rh ? `<button class="perigo mini nao-imprimir" onclick="excluirAbono('${a.id}')">Excluir</button>` : ""}</td>
     </tr>`).join("")}</tbody>
   </table></div>`;
 }
@@ -1739,7 +1846,9 @@ if ("serviceWorker" in navigator) {
     if (tinhaControle && !recarregou && !emUso) { recarregou = true; location.reload(); }
   });
   navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.ready.then(() => setTimeout(conferirModoOffline, 1500)); // [v1.014]
 }
+setTimeout(conferirModoOffline, 4000); // [v1.014] também mostra quando o navegador não tem service worker
 </script>
 </body>
 </html>

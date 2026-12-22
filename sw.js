@@ -1,7 +1,7 @@
-// Service worker do RHCONTROL v1.013: guarda o app no aparelho para abrir sem internet.
+// Service worker do RHCONTROL v1.014: guarda o app no aparelho para abrir sem internet.
 // As chamadas ao servidor (Apps Script) não passam pelo cache: os registros sem sinal
 // ficam na fila do próprio app e são enviados quando a internet volta.
-const CACHE = "rhcontrol-v1.013";
+const CACHE = "rhcontrol-v1.014";
 const ARQUIVOS = ["./", "./index.html", "./jsQR.js", "./manifest.json", "./icon-192.png", "./icon-512.png"]; // [v1.007] jsQR local
 const EXTERNOS = [
   "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" // só o RH usa (gerar QR)
@@ -35,19 +35,22 @@ self.addEventListener("fetch", e => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+  // [v1.014] a busca na rede começa já e o "esperar" é pedido na hora (alguns navegadores recusam pedir depois)
+  const daRede = fetch(req).then(resp => {
+    if (resp.ok && resp.type === "basic") {
+      const copia = resp.clone();
+      caches.open(CACHE).then(c => c.put(req, copia)).catch(() => {});
+    }
+    return resp;
+  });
+  e.waitUntil(daRede.then(() => {}, () => {}));
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const guardado = await cache.match(req, { ignoreSearch: true })
-      || (req.mode === "navigate" ? await cache.match("./index.html") : undefined);
-    const daRede = fetch(req).then(resp => {
-      if (resp.ok) cache.put(req, resp.clone());
-      return resp;
-    });
-    if (guardado) {
-      e.waitUntil(daRede.catch(() => {})); // atualiza por trás, sem fazer o app esperar
-      return guardado;
-    }
-    return daRede.catch(() => Response.error());
+    const op = { ignoreSearch: true, ignoreVary: true };
+    const guardado = await cache.match(req, op)
+      || (req.mode === "navigate" ? (await cache.match("./index.html", op) || await cache.match("./", op)) : undefined);
+    if (guardado) return guardado; // abre na hora com o que está no aparelho
+    try { return await daRede; } catch (err) { return Response.error(); }
   })());
 });
 
