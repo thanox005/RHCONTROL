@@ -85,6 +85,11 @@ tbody tr:hover{background-color:#f6f0df}
 #camera{width:100%;max-height:360px;background:#000;border-radius:12px;object-fit:cover}
 #camera.espelho{transform:scaleX(-1)}
 
+/* [v1.018] rodapé que abre a situação */
+button.link,button.link:hover{background:none;border:0;box-shadow:none;color:inherit;font-weight:400;font-size:12px;min-height:32px;padding:4px 2px;margin:0;text-decoration:underline;border-radius:4px}
+button.link:active{transform:none;box-shadow:none}
+#mo-lista p{margin:0 0 8px}
+
 /* [v1.016] pedidos de correção */
 .opcoes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .opcoes button{flex:1 1 130px;margin:0;border-radius:12px;padding:9px 10px}
@@ -243,6 +248,18 @@ tbody tr:hover{background-color:#1a2231}
   </div>
 </div>
 
+<!-- [v1.018] Situação do modo sem internet -->
+<div class="modal" id="modal-offline" role="dialog" aria-modal="true" aria-labelledby="mo-titulo">
+  <div class="card">
+    <h3 id="mo-titulo">Abrir sem internet</h3>
+    <div id="mo-lista"></div>
+    <p class="aviso" id="mo-aviso" aria-live="polite"></p>
+    <div class="acoes"><button onclick="guardarDeNovo()">Guardar de novo</button>
+      <button class="sec" onclick="copiarOffline()">Copiar</button>
+      <button class="sec" onclick="fecharModal('modal-offline')">Fechar</button></div>
+  </div>
+</div>
+
 <!-- [v1.016] Pedido de correção de ponto -->
 <div class="modal" id="modal-correcao" role="dialog" aria-modal="true" aria-labelledby="mc-titulo">
   <div class="card">
@@ -285,7 +302,7 @@ tbody tr:hover{background-color:#1a2231}
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 // Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
-const VERSAO = "v1.017#25/12/26";
+const VERSAO = "v1.018#25/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 // [v1.005] modo offline
@@ -388,24 +405,101 @@ function mostrarErro(e) {
   conteudo.innerHTML = `<div class="card"><p class="erro">${escapar(e.message)}</p></div>`;
 }
 
-// [v1.014] mostra no rodapé se o app já está guardado no aparelho para abrir sem internet
+// [v1.014] [v1.018] mostra no rodapé se o app está guardado no aparelho para abrir sem internet
+const ARQUIVOS_APP = ["index.html", "jsQR.js", "manifest.json", "icon-192.png", "icon-512.png"];
+async function situacaoOffline() {
+  const s = { sw: false, cuidando: false, cache: false, reserva: false, qr: false, protegido: false, endereco: /\/$|\.html$/.test(location.pathname), suporta: "serviceWorker" in navigator && !!window.caches };
+  if (!s.suporta) return s;
+  s.sw = !!(await navigator.serviceWorker.getRegistration());
+  s.cuidando = !!navigator.serviceWorker.controller;
+  const achou = {};
+  for (const n of (await caches.keys()).filter(k => k.startsWith("rhcontrol-"))) {
+    const c = await caches.open(n);
+    for (const f of ARQUIVOS_APP) if (await c.match("./" + f, { ignoreSearch: true, ignoreVary: true })) achou[f] = true;
+    if (await c.match("./", { ignoreVary: true })) achou["index.html"] = true;
+  }
+  const naReserva = await arquivosReserva();
+  s.cache = !!achou["index.html"];
+  s.reserva = naReserva.includes("index.html");
+  s.qr = !!achou["jsQR.js"] || naReserva.includes("jsQR.js");
+  s.protegido = !!(navigator.storage && navigator.storage.persisted && await navigator.storage.persisted().catch(() => false));
+  return s;
+}
+function arquivosReserva() {
+  return new Promise(ok => {
+    try {
+      const q = indexedDB.open("rhcontrol-app", 1);
+      q.onupgradeneeded = () => q.result.createObjectStore("arquivos");
+      q.onerror = () => ok([]);
+      q.onsuccess = () => {
+        const db = q.result;
+        const k = db.transaction("arquivos").objectStore("arquivos").getAllKeys();
+        k.onsuccess = () => { db.close(); ok(k.result.map(x => String(x).split("/").pop())); };
+        k.onerror = () => { db.close(); ok([]); };
+      };
+    } catch (e) { ok([]); }
+  });
+}
+function motivoOffline(s) {
+  if (!s.suporta) return "este navegador não guarda o app";
+  if (!s.endereco) return "abra pelo ícone ou pelo endereço com / no final";
+  if (!s.sw || (!s.cache && !s.reserva)) return "ainda não está pronto (abra de novo com internet)";
+  if (!s.cuidando) return "quase pronto (feche e abra o app de novo)";
+  if (!s.qr) return "abre, mas falta o leitor de QR (abra de novo com internet)";
+  return "";
+}
+// pede ao app guardado que complete o que falta (outro app do mesmo endereço pode ter apagado)
+async function completarCopiasOffline() {
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (!reg || !reg.active) return;
+  await new Promise(ok => {
+    const canal = new MessageChannel();
+    canal.port1.onmessage = ok;
+    setTimeout(ok, 15000);
+    reg.active.postMessage("rhcontrol-guardar", [canal.port2]);
+  });
+}
 async function conferirModoOffline() {
   let msg;
   try {
-    const caminho = location.pathname;
-    if (!("serviceWorker" in navigator) || !window.caches) msg = "sem internet: este navegador não guarda o app";
-    else if (!/\/$|\.html$/.test(caminho)) msg = "sem internet: abra pelo ícone ou pelo endereço com / no final";
-    else {
-      const reg = await navigator.serviceWorker.getRegistration();
-      const nomes = (await caches.keys()).filter(k => k.startsWith("rhcontrol-"));
-      let guardado = false;
-      for (const n of nomes) { const c = await caches.open(n); if (await c.match("./index.html", { ignoreSearch: true, ignoreVary: true }) || await c.match("./", { ignoreVary: true })) guardado = true; }
-      if (!reg || !guardado) msg = "sem internet: ainda não está pronto (abra de novo com internet)";
-      else if (!navigator.serviceWorker.controller) msg = "sem internet: quase pronto (feche e abra o app de novo)";
-      else msg = "sem internet: pronto ✓";
-    }
-  } catch (e) { msg = "sem internet: não foi possível conferir"; }
-  $("versao").textContent = VERSAO + " · " + msg;
+    let s = await situacaoOffline();
+    if (s.sw && navigator.onLine !== false && !(s.cache && s.reserva && s.qr)) { await completarCopiasOffline(); s = await situacaoOffline(); }
+    msg = motivoOffline(s) || "pronto ✓";
+  } catch (e) { msg = "não foi possível conferir"; }
+  $("versao").innerHTML = `${VERSAO} · <button type="button" class="link" onclick="abrirOffline()">sem internet: ${msg}</button>`;
+}
+
+// [v1.018] toque no rodapé: mostra o que está guardado e deixa copiar para pedir ajuda
+let textoOffline = "";
+async function abrirOffline() {
+  $("mo-lista").innerHTML = `<p class="vazio">Conferindo...</p>`;
+  $("mo-aviso").textContent = "";
+  $("modal-offline").classList.add("aberto");
+  let s;
+  try { s = await situacaoOffline(); } catch (e) { $("mo-lista").innerHTML = `<p class="erro">Não foi possível conferir neste navegador.</p>`; return; }
+  const icone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const linhas = [
+    ["App guardado no aparelho", s.cache || s.reserva], ["Cópia reserva", s.reserva], ["Leitor de QR guardado", s.qr],
+    ["App pronto para abrir sem internet", !motivoOffline(s)]
+  ];
+  const aparelho = (navigator.userAgent.match(/iPhone|iPad|Android [\d.]+|Windows|Macintosh|Linux/) || ["aparelho desconhecido"])[0];
+  const extras = [`Versão: ${VERSAO}`, `Aparelho: ${aparelho}`, `Aberto pelo ícone: ${icone ? "sim" : "não"}`, `Memória protegida pelo aparelho: ${s.protegido ? "sim" : "não"}`];
+  textoOffline = ["RHCONTROL sem internet", ...linhas.map(([n, ok]) => `${ok ? "OK" : "FALTA"}: ${n}`), ...extras].join("\n");
+  $("mo-lista").innerHTML = linhas.map(([n, ok]) => `<p class="${ok ? "pos" : "neg"}">${ok ? "✓" : "✗"} ${n}</p>`).join("")
+    + (motivoOffline(s) ? `<p>O que fazer: ${motivoOffline(s)}.</p>` : "")
+    + `<p class="aviso">${extras.map(escapar).join("<br>")}</p>`;
+}
+async function guardarDeNovo() {
+  if (navigator.onLine === false) { $("mo-aviso").textContent = "Você está sem internet. Conecte e toque de novo."; return; }
+  $("mo-aviso").textContent = "Guardando...";
+  try { await navigator.serviceWorker.register("sw.js"); await completarCopiasOffline(); } catch (e) { /* o resultado aparece na lista */ }
+  await abrirOffline();
+  $("mo-aviso").textContent = "Conferido agora.";
+  conferirModoOffline();
+}
+async function copiarOffline() {
+  try { await navigator.clipboard.writeText(textoOffline); $("mo-aviso").textContent = "Copiado."; }
+  catch (e) { prompt("Copie o texto:", textoOffline.replace(/\n/g, " | ")); }
 }
 function marcarCarregando(delta) {
   pendentes = Math.max(0, pendentes + delta);
@@ -2116,8 +2210,11 @@ if ("serviceWorker" in navigator) {
     const emUso = document.querySelector(".modal.aberto"); // não interrompe um registro em andamento
     if (tinhaControle && !recarregou && !emUso) { recarregou = true; location.reload(); }
   });
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  const instalar = () => navigator.serviceWorker.register("sw.js").catch(() => {});
+  instalar();
+  window.addEventListener("online", () => { instalar(); setTimeout(conferirModoOffline, 3000); }); // [v1.018] tentou sem sinal: tenta de novo
   navigator.serviceWorker.ready.then(() => setTimeout(conferirModoOffline, 1500)); // [v1.014]
+  setTimeout(() => { if (!$("versao").querySelector("button")) conferirModoOffline(); }, 6000); // [v1.018] nunca fica sem resposta
 }
 setTimeout(conferirModoOffline, 4000); // [v1.014] também mostra quando o navegador não tem service worker
 </script>
