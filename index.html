@@ -85,6 +85,21 @@ tbody tr:hover{background-color:#f6f0df}
 #camera{width:100%;max-height:360px;background:#000;border-radius:12px;object-fit:cover}
 #camera.espelho{transform:scaleX(-1)}
 
+/* [v1.016] pedidos de correção */
+.opcoes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.opcoes button{flex:1 1 130px;margin:0;border-radius:12px;padding:9px 10px}
+.opcoes button[aria-pressed=true]{background:var(--ocre);color:#111;border-color:var(--ocre)}
+.campo{margin-bottom:12px}
+.pedido{border:2px solid var(--borda);border-radius:12px;padding:12px;margin-bottom:12px}
+.pedido p{margin:0 0 8px;overflow-wrap:anywhere}
+.pedido .resumo{gap:8px}
+.pedido .caixa{flex:1 1 105px;padding:8px 10px}
+.pedido .caixa strong{font-size:18px}
+.badge.aguardando{background:#3a2c0c;border-color:var(--ocre)}
+.badge.recusado{background:#3b1414;border-color:var(--verm)}
+.badge.cancelado{background:transparent;border-color:var(--borda)}
+.conta{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--verm);color:#fff;font-size:12px;line-height:20px;font-weight:700}
+
 /* Janelas (modais) */
 .modal{position:fixed;inset:0;background:rgba(42,40,35,.7);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
 .modal.aberto{display:flex;animation:fundo .2s ease}
@@ -166,6 +181,9 @@ button.perigo{color:#fff}
 button.nav{color:var(--tinta);border-color:#2b3547}
 button.nav:hover{background-color:rgba(255,255,255,.08)}
 button.nav.ativo{color:#111}
+.badge.feriado,.badge.f100{background:#3d1f12}
+.badge.f90{background:#3a2c0c}
+button.nav.ativo:hover{background-color:var(--ocre)} /* [v1.016] no celular a aba tocada ficava escura e ilegível */
 button.sec .ripple,button.nav .ripple{background:rgba(255,255,255,.12)}
 tbody tr:hover{background-color:#1a2231}
 /* Cartões de resumo (horas e valores) */
@@ -183,6 +201,22 @@ tbody tr:hover{background-color:#1a2231}
 #barra-off button{margin-left:8px}
 .badge.suspeito{background:rgba(239,68,68,.18);border-color:var(--verm)}
 .badge.local{background:transparent;border-style:dashed;border-color:var(--ocre)}
+.badge a{display:inline-block;padding:7px 9px;color:var(--terra);font-weight:700} /* [v1.015] mais fácil de tocar */
+/* [v1.015] QR com borda branca (o leitor precisa dela no tema escuro) */
+#qrg-img>*{background:#fff;padding:14px;border-radius:8px;margin:0 auto}
+/* [v1.015] impressão: letras escuras no papel branco e espelho do banco incluído */
+@media print{
+  :root{color-scheme:light;--papel:#fff;--cartao:#fff;--tinta:#111;--suave:#444;--musgo:#1d6b45;--musgo-claro:#eef6f0;--verm:#a8322d;--linha:#999;--borda:#999}
+  #b-area,#b-area *{visibility:visible}
+  #b-area{position:absolute;left:0;top:0;width:100%}
+  .card,.caixa{background:#fff;border-color:#999;box-shadow:none}
+  .caixa small,.aviso{color:#444}
+  .caixa strong,.caixa strong.pos,.pos{color:#111}
+  .caixa strong.neg,.neg{color:#a8322d}
+  td{border-bottom-color:#ccc}
+  .badge,.badge.feriado,.badge.f90,.badge.f100,.badge.suspeito{background:#fff;color:#111}
+  .tab{overflow:visible}
+}
 </style>
 </head>
 <body>
@@ -209,6 +243,28 @@ tbody tr:hover{background-color:#1a2231}
   </div>
 </div>
 
+<!-- [v1.016] Pedido de correção de ponto -->
+<div class="modal" id="modal-correcao" role="dialog" aria-modal="true" aria-labelledby="mc-titulo">
+  <div class="card">
+    <h3 id="mc-titulo">Pedir correção</h3>
+    <label>O que aconteceu?</label>
+    <div class="opcoes" id="mc-tipos">
+      <button class="sec" data-tipo="incluir" onclick="tipoCorrecao('incluir')">Esqueci de bater</button>
+      <button class="sec" data-tipo="alterar" onclick="tipoCorrecao('alterar')">Horário errado</button>
+      <button class="sec" data-tipo="excluir" onclick="tipoCorrecao('excluir')">Batida a mais</button>
+    </div>
+    <div class="campo" id="mc-c-batida"><label for="mc-batida">Qual batida?</label><select id="mc-batida"></select></div>
+    <div class="campo" id="mc-c-data"><label for="mc-data">Dia</label><input id="mc-data" type="date">
+      <p class="aviso">Trabalhou de madrugada? Use o dia em que a batida aconteceu.</p></div>
+    <div class="campo" id="mc-c-hora"><label for="mc-hora">Hora certa</label><input id="mc-hora" type="time"></div>
+    <div class="campo"><label for="mc-motivo">Motivo</label><input id="mc-motivo" maxlength="300" placeholder="Ex.: celular descarregou"></div>
+    <p class="aviso">As horas só mudam depois que o RH aprovar.</p>
+    <p class="erro" id="mc-erro" aria-live="polite"></p>
+    <div class="acoes"><button onclick="enviarCorrecao()">Enviar pedido</button>
+      <button class="sec" onclick="fecharModal('modal-correcao')">Voltar</button></div>
+  </div>
+</div>
+
 <!-- QR code gerado para imprimir -->
 <div class="modal" id="modal-qrgerado">
   <div class="card">
@@ -229,11 +285,13 @@ tbody tr:hover{background-color:#1a2231}
 // URL do Web App do Apps Script (termina em /exec)
 const API_URL = "https://script.google.com/macros/s/AKfycbw7jBG0mZsH_HGlZg9Ay-kr1uWJuVJef4UFuP2oSstY0aTQH5wGjxInKPE9cFRhFjTr/exec";
 // Versão exibida no rodapé. Atualize a cada entrega (formato: vX.YYY#dd/mm/aa)
-const VERSAO = "v1.014#21/12/26";
+const VERSAO = "v1.017#25/12/26";
 
 const CHAVE_SESSAO = "rhcontrol_sessao";
 // [v1.005] modo offline
 const CHAVE_ANCORA = "rhcontrol_ancora";       // diferença entre o relógio do aparelho e o do servidor
+const CHAVE_ULTIMA = "rhcontrol_ultima";       // [v1.015] última batida aceita com internet
+const CHAVE_VISTO = "rhcontrol_visto";         // [v1.015] maior horário do relógio visto pelo app desde o último contato
 const CHAVE_HOJE = "rhcontrol_hoje";           // últimas batidas do dia vistas no servidor
 const CHAVE_RECUSADOS = "rhcontrol_recusados"; // registros offline que o servidor não aceitou
 const AVISO_PENDENTE_HORAS = 24;               // avisa quando há registro guardado há mais de 1 dia
@@ -269,6 +327,8 @@ let colabsCache = [];
 let obrasCache = [];
 let feriadosCache = [];
 let relatorioAtual = null;
+let meusAtual = null;     // [v1.016] mês aberto em Meus registros
+let correcaoTipo = "incluir";
 let streamCam = null;
 let lendo = false;
 let qrLido = null;
@@ -311,11 +371,14 @@ function opcaoColab(todos = false) {
   return inicio + colabsCache.map(c => `<option value="${escapar(c.matricula)}">${escapar(c.matricula)} - ${escapar(c.nome)}</option>`).join("");
 }
 function fecharModal(id) { $(id).classList.remove("aberto"); }
+const SESSAO_CAIU = /expirada|acesso não permitido/i;
 function mostrarErro(e) {
+  if (e && e.abandonado) return; // [v1.015] resposta de uma tela que já foi trocada
+  if (e && !e.offline && SESSAO_CAIU.test(e.message)) { encerrarSessao(e.message); return; } // [v1.015]
   // [v1.014] sem internet: o app abriu, mas as telas do RH precisam do servidor
   if (e && e.offline) {
     const aba = (document.querySelector("button.nav.ativo") || {}).dataset;
-    conteudo.innerHTML = `<div class="card"><p><strong>Você está sem internet.</strong></p>
+    conteudo.innerHTML = `<div class="card"><p><strong>${e.servidor ? "O servidor não respondeu direito." : "Você está sem internet."}</strong></p>
       <p class="aviso">O app abriu normalmente. ${eu && eu.perfil === "rh"
         ? "As telas do RH (colaboradores, marcações, banco, relatórios) buscam os dados no servidor e só carregam com internet. O registro de ponto dos funcionários funciona sem internet."
         : "Esta tela precisa de internet. O registro de ponto funciona sem internet e é enviado quando o sinal voltar."}</p>
@@ -349,7 +412,8 @@ function marcarCarregando(delta) {
   $("carregando").classList.toggle("oculto", pendentes === 0);
 }
 function baixarCSV(nome, linhas) {
-  const csv = "\ufeff" + linhas.map(l => l.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
+  const seguro = c => /^([=+@\t]|-(?!\d))/.test(c) ? "'" + c : c; // [v1.015] texto não vira fórmula no Excel
+  const csv = "\ufeff" + linhas.map(l => l.map(c => `"${seguro(String(c ?? "")).replace(/"/g, '""')}"`).join(";")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   a.download = nome;
@@ -369,7 +433,25 @@ function erroSemRede() {
 // [v1.012] tempo máximo de espera: com sinal fraco o pedido pode ficar parado para sempre
 const TEMPO_API = { pontoRegistrar: 15000, pontoLote: 30000, login: 20000 };
 
-async function api(acao, dados = {}, tempoMax) {
+// [v1.015] toque duplo: o mesmo pedido em andamento não é enviado de novo
+const emAndamento = {};
+let telaNum = 0; // [v1.015] muda a cada troca de tela ou de filtro
+const SO_LEITURA = /Listar$|^bancoMes$|^relatorio/;
+function api(acao, dados = {}, tempoMax) {
+  const dono = sessao ? sessao.token : "";
+  const unico = SO_LEITURA.test(acao) || acao === "pontoLote" || acao === "pontoRegistrar";
+  const chave = acao + "|" + dono + "|" + (unico ? novoIdLocal() : JSON.stringify(dados));
+  if (!emAndamento[chave]) emAndamento[chave] = chamarServidor(acao, dados, tempoMax).finally(() => { delete emAndamento[chave]; });
+  const minha = telaNum;
+  const seguir = () => {
+    // resposta de outra tela, ou de quem usava o app antes neste aparelho
+    const outroLogin = !/^(login|sair|ponto)/.test(acao) && dono !== (sessao ? sessao.token : "");
+    if (outroLogin || (SO_LEITURA.test(acao) && minha !== telaNum)) { const e = new Error("Tela trocada."); e.abandonado = true; throw e; }
+  };
+  return emAndamento[chave].then(v => { seguir(); return v; }, e => { seguir(); throw e; });
+}
+
+async function chamarServidor(acao, dados, tempoMax) {
   marcarCarregando(1);
   const controle = window.AbortController ? new AbortController() : null;
   const relogio = controle ? setTimeout(() => controle.abort(), tempoMax || TEMPO_API[acao] || 15000) : null;
@@ -394,8 +476,17 @@ async function api(acao, dados = {}, tempoMax) {
     if (j.agora) {
       const t1 = Date.now();
       localStorage.setItem(CHAVE_ANCORA, JSON.stringify({ desvio: Math.round((t0 + t1) / 2 - j.agora), em: t1 }));
+      localStorage.setItem(CHAVE_VISTO, String(t1)); // [v1.015] o contato com o servidor zera a marca
     }
-    if (!j.ok) throw new Error(j.erro);
+    if (!j.ok) {
+      // [v1.015] falha do Google (cota, demora): tratada como falta de rede, para o ponto ficar guardado no aparelho
+      if (j.interno || /^(Exception|Service |We're sorry|Serviço )|too many times|timed out|server error/i.test(j.erro)) {
+        const e = new Error("O servidor não respondeu direito. Tente de novo em alguns minutos.");
+        e.offline = e.servidor = true;
+        throw e;
+      }
+      throw new Error(j.erro);
+    }
     return j.dados;
   } finally {
     marcarCarregando(-1);
@@ -473,7 +564,8 @@ async function iniciar() {
     sessaoParaSW();
     montarMenu();
   } catch (e) {
-    if (e.offline) return telaLogin("Sem internet. Conecte-se uma vez para usar o app sem sinal depois.");
+    if (e.abandonado) return;
+    if (e.offline || !SESSAO_CAIU.test(e.message)) return telaLogin("Sem internet. Conecte-se uma vez para usar o app sem sinal depois.");
     sessao = null;
     localStorage.removeItem(CHAVE_SESSAO);
     sessaoParaSW();
@@ -490,16 +582,27 @@ async function conferirSessao() {
     sessaoParaSW();
     $("usuario").textContent = `${eu.nome} · ${eu.perfil === "rh" ? "RH" : "Funcionário"}`;
   } catch (e) {
-    if (e.offline) return; // sem internet: segue com os dados guardados
-    const n = eu ? (await filaDe(eu.matricula)).length : 0;
-    sessao = null;
-    localStorage.removeItem(CHAVE_SESSAO);
-    sessaoParaSW();
-    telaLogin(n ? `Sua sessão expirou. Entre de novo para enviar ${n} registro(s) guardado(s) no aparelho.` : e.message);
+    if (e.abandonado || e.offline || !SESSAO_CAIU.test(e.message)) return; // sem internet ou servidor com problema: segue com os dados guardados [v1.015]
+    encerrarSessao(e.message);
   }
 }
 
+// [v1.015] sessão vencida ou encerrada pelo RH: volta para o login sem perder os pontos guardados
+async function encerrarSessao(msg, token = sessao ? sessao.token : "") {
+  if (sessao && sessao.token !== token) return; // [v1.016] aviso atrasado do login anterior não derruba quem acabou de entrar
+  const n = eu ? (await filaDe(eu)).length : 0;
+  if (sessao && sessao.token !== token) return;
+  sessao = null;
+  localStorage.removeItem(CHAVE_SESSAO);
+  sessaoParaSW();
+  telaLogin(n ? `Sua sessão expirou. Entre de novo para enviar ${n} registro(s) guardado(s) no aparelho.` : msg);
+}
+
 function telaLogin(msg = "") {
+  telaNum++;
+  fecharModal("modal-correcao"); // [v1.016]
+  meusAtual = null;
+  colabEdit = obraEdit = feriadoEdit = null; // [v1.015]
   $("usuario").textContent = "";
   $("btn-sair").classList.add("oculto");
   $("menu").classList.add("oculto");
@@ -507,7 +610,7 @@ function telaLogin(msg = "") {
   conteudo.innerHTML = `
     <div class="card" style="max-width:380px;margin:30px auto">
       <h2>Entrar</h2>
-      <div style="margin-bottom:12px"><label>Matrícula</label><input id="l-mat" autocomplete="username" inputmode="numeric"></div>
+      <div style="margin-bottom:12px"><label>Matrícula</label><input id="l-mat" autocomplete="username" autocapitalize="none"></div>
       <div style="margin-bottom:12px"><label>Senha</label><input id="l-senha" type="password" autocomplete="current-password"></div>
       <div class="acoes"><button onclick="entrar()">Entrar</button></div>
       <p class="erro" id="l-erro">${escapar(msg)}</p>
@@ -529,7 +632,7 @@ async function entrar() {
 }
 
 async function sair() {
-  const guardados = eu ? (await filaDe(eu.matricula)).length : 0;
+  const guardados = eu ? (await filaDe(eu)).length : 0;
   if (guardados && !confirm(`Você tem ${guardados} registro(s) de ponto guardado(s) no aparelho. Eles continuam guardados e serão enviados quando você entrar de novo neste aparelho. Sair mesmo assim?`)) return;
   try { await api("sair"); } catch (e) { /* sessão já encerrada */ }
   sessao = null;
@@ -542,6 +645,7 @@ async function sair() {
 const TELAS = {
   colaboradores: telaColaboradores,
   obras: telaObras,
+  pedidos: telaPedidos, // [v1.016]
   marcacoes: telaMarcacoes,
   banco: telaBanco,
   feriados: telaFeriados,
@@ -554,20 +658,71 @@ function montarMenu() {
   $("usuario").textContent = `${eu.nome} · ${eu.perfil === "rh" ? "RH" : "Funcionário"}`;
   $("btn-sair").classList.remove("oculto");
   const abas = eu.perfil === "rh"
-    ? [["colaboradores", "Colaboradores"], ["obras", "Obras e QR"], ["marcacoes", "Marcações"], ["banco", "Banco e espelho"], ["feriados", "Feriados"], ["relatorios", "Relatórios"]]
+    ? [["colaboradores", "Colaboradores"], ["pedidos", "Pedidos"], ["obras", "Obras e QR"], ["marcacoes", "Marcações"], ["banco", "Banco e espelho"], ["feriados", "Feriados"], ["relatorios", "Relatórios"]]
     : [["ponto", "Registro de ponto"], ["meus", "Meus registros"]];
   $("menu").innerHTML = abas.map(([k, t]) => `<button class="nav" data-aba="${k}" onclick="ir('${k}')">${t}</button>`).join("");
   $("menu").classList.remove("oculto");
   ir(abas[0][0]);
+  if (eu.perfil === "rh") contarPedidos(); // [v1.016]
   sessaoParaSW(); // [v1.010]
-  sincronizar(); // [v1.005]
-  filaDe(eu.matricula).then(f => { if (f.length) pedirEnvioSegundoPlano(); }); // [v1.011]
+  // [v1.015] pede ao aparelho para não apagar o app guardado quando faltar espaço
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  marcarDono(eu).then(sincronizar); // [v1.005]
+  filaDe(eu).then(f => { if (f.length) pedirEnvioSegundoPlano(); }); // [v1.011]
+}
+
+// [v1.015] pontos guardados por versões antigas só tinham a matrícula: passam a ter o id da pessoa
+async function marcarDono(pessoa) {
+  for (const it of await filaDe(pessoa)) if (!it.colabId && pessoa.id) await filaGuardar({ ...it, colabId: pessoa.id }).catch(() => {});
 }
 
 function ir(aba) {
   document.querySelectorAll("button.nav").forEach(b => b.classList.toggle("ativo", b.dataset.aba === aba));
   window.scrollTo({ top: 0, behavior: "smooth" });
-  TELAS[aba]().catch(mostrarErro);
+  const minha = ++telaNum; // [v1.015] resposta atrasada de outra tela não aparece por cima desta
+  conteudo.innerHTML = `<p class="vazio">Carregando...</p>`;
+  TELAS[aba]().catch(e => { if (minha === telaNum) mostrarErro(e); });
+}
+
+// [v1.015] gravação do RH, igual em todas as telas: segundo toque é ignorado, erro sempre aparece
+// (na tela ou em aviso, se ela já mudou) e a tela só é redesenhada se ainda for a mesma.
+let gravandoNaTela = -1;
+async function gravarRH(acao, dados, campoErro, depois, sempre) {
+  const minha = telaNum;
+  if (gravandoNaTela === minha) return null;
+  gravandoNaTela = minha;
+  const campo = campoErro ? $(campoErro) : null;
+  if (campo) campo.textContent = "";
+  try {
+    await api(acao, dados);
+    if (sempre) sempre();
+    if (minha === telaNum) await depois();
+    return { ok: true };
+  } catch (e) {
+    if (e.abandonado) return null;
+    if (!e.offline && SESSAO_CAIU.test(e.message)) { encerrarSessao(e.message); return null; }
+    const msg = e.offline ? "Não deu para confirmar se foi gravado. Confira a lista antes de repetir. " + e.message : e.message;
+    if (/Excluir$/.test(acao) && /não encontrad/i.test(e.message)) { // já tinha sido excluído: só atualiza a lista
+      if (minha === telaNum) Promise.resolve(depois()).catch(() => {});
+      return { ok: true };
+    }
+    if (minha === telaNum && campo) campo.textContent = msg;
+    else alert(msg);
+    return { erro: e };
+  } finally {
+    if (gravandoNaTela === minha) gravandoNaTela = -1;
+  }
+}
+
+// [v1.015] troca de colaborador ou mês: limpa a área na hora (não deixa os dados de outra pessoa na tela)
+function trocarFiltro(area, carregar) {
+  const minha = ++telaNum;
+  $(area).innerHTML = `<p class="vazio">Carregando...</p>`;
+  carregar().catch(e => {
+    if (minha !== telaNum || e.abandonado) return;
+    if (!e.offline && SESSAO_CAIU.test(e.message)) return encerrarSessao(e.message);
+    $(area).innerHTML = `<p class="erro">${escapar(e.message)}</p>`;
+  });
 }
 
 /* ============================================================
@@ -581,37 +736,57 @@ async function telaPonto() {
   await atualizarStatusPonto();
 }
 
-function marcasGuardadasHoje() {
+// [v1.015] turno guardado no aparelho: o de hoje, ou o da véspera ainda aberto (turno da noite, mesma regra do servidor)
+function turnoGuardado() {
   const c = JSON.parse(localStorage.getItem(CHAVE_HOJE) || "null");
-  return c && eu && c.matricula === eu.matricula && c.data === hoje() ? c.marcas : [];
+  if (!c || !eu || c.matricula !== eu.matricula || !c.turno) return null;
+  if (c.turno.data === hoje()) return c.turno;
+  const ontem = new Date(); ontem.setDate(ontem.getDate() - 1);
+  const m = c.turno.marcas, agora = new Date(), min = agora.getHours() * 60 + agora.getMinutes();
+  if (c.turno.data !== iso(ontem) || !m.length || min >= 720) return null;
+  const abs = x => { const [h, mi] = x.hora.split(":").map(Number); return h * 60 + mi + (x.diaSeguinte ? 1440 : 0); };
+  const recente = m.length % 2 === 1 || 1440 + min - abs(m[m.length - 1]) <= 240; // aberto, ou última batida há até 4 h
+  return recente && 1440 + min - abs(m[0]) <= 1080 ? c.turno : null;
+}
+function guardarTurno(turno) {
+  localStorage.setItem(CHAVE_HOJE, JSON.stringify({ matricula: eu.matricula, turno }));
+}
+// batida aceita pelo servidor entra no turno guardado, mesmo se a atualização da tela falhar depois
+function somarBatida(reg) {
+  const t = turnoGuardado() || { data: hoje(), marcas: [] };
+  if (t.marcas.some(m => m.hora === reg.hora)) return;
+  const tipo = ORDEM.find(k => NOME_TIPO[k] === reg.tipo) || "entrada";
+  guardarTurno({ data: t.data, marcas: t.marcas.concat({ hora: reg.hora, tipo, diaSeguinte: t.data !== hoje() }) });
 }
 
 // [v1.012] mostra na hora o que está guardado no aparelho e depois atualiza com o servidor
 async function atualizarStatusPonto() {
-  await desenharStatusPonto(marcasGuardadasHoje(), false);
+  const g = turnoGuardado();
+  await desenharStatusPonto(g ? g.marcas : [], false, g);
   try {
     const r = await api("bancoMes", { mes: mesAtual() }, 10000);
     // [v1.014] o servidor diz em qual turno cai a próxima batida (turno da noite continua depois da meia-noite)
     const t = r.turno || null;
     const dia = r.dias.find(d => d.data === hoje());
     const marcas = t ? t.marcas : (dia ? dia.marcas : []);
-    localStorage.setItem(CHAVE_HOJE, JSON.stringify({ matricula: eu.matricula, data: hoje(), marcas: t && t.data !== hoje() ? [] : marcas }));
+    guardarTurno(t || { data: hoje(), marcas });
     if ($("p-status")) await desenharStatusPonto(marcas, false, t);
   } catch (e) {
     if (!e.offline) throw e;
-    if ($("p-status")) await desenharStatusPonto(marcasGuardadasHoje(), true);
+    const u = turnoGuardado();
+    if ($("p-status")) await desenharStatusPonto(u ? u.marcas : [], !e.servidor, u);
   }
 }
 
 async function desenharStatusPonto(marcas, semRede, turno) {
   if (!$("p-status")) return;
   const dataTurno = turno ? turno.data : hoje(); // [v1.014]
-  const locais = (await filaDe(eu.matricula)).filter(it => iso(new Date(it.horaAparelho)) >= dataTurno);
+  const locais = (await filaDe(eu)).filter(it => iso(new Date(it.horaAparelho)) >= dataTurno);
   const total = marcas.length + locais.length;
   // [v1.013] dia sem intervalo na jornada (ex.: sábado 08-12): a 2ª batida é a saída final, como no servidor
   const [ta, tm, td] = dataTurno.split("-").map(Number);
   const jDia = eu && eu.jornada && eu.jornada.dias ? eu.jornada.dias[String(new Date(ta, tm - 1, td).getDay())] : null;
-  const proximo = turno && !locais.length ? turno.proximo : (total === 1 && jDia && !jDia.saidaIntervalo ? "saida" : ORDEM[total]);
+  const proximo = turno && !locais.length && turno.proximo !== undefined ? turno.proximo : (total === 1 && jDia && !jDia.saidaIntervalo ? "saida" : ORDEM[total]);
 
   $("p-status").innerHTML = `
     <div class="card">
@@ -629,6 +804,17 @@ async function desenharStatusPonto(marcas, semRede, turno) {
     <h3>Registrar ${NOME_TIPO[proximo].toLowerCase()}</h3>
     <p class="aviso">Você precisa estar na obra. Serão necessários o QR code da obra, sua localização e uma foto sua.</p>
     <div class="acoes"><button onclick="abrirScanner()">Ler QR e registrar</button></div>` : "";
+}
+
+// [v1.015] cada abertura de câmera tem um número: se a pessoa cancelar ou abrir de novo, a anterior é desligada
+let camNum = 0;
+async function abrirCamera(video) {
+  const n = ++camNum;
+  const fluxo = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+  if (n !== camNum || !$("modal-qr").classList.contains("aberto")) { fluxo.getTracks().forEach(t => t.stop()); return false; }
+  if (streamCam) pararCamera();
+  streamCam = fluxo;
+  return true;
 }
 
 async function abrirScanner() {
@@ -652,12 +838,10 @@ async function abrirScanner() {
   }
 
   try {
-    streamCam = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }, // [v1.009] mais detalhe
-      audio: false
-    });
+    if (!await abrirCamera({ facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } })) return; // [v1.009] mais detalhe
   } catch (e) {
-    $("qr-status").innerHTML = `<span class="erro">Não foi possível abrir a câmera. Permita o acesso à câmera no navegador.</span>`;
+    $("qr-status").innerHTML = `<span class="erro">Não foi possível abrir a câmera. Permita o acesso à câmera no navegador.</span>
+      <div class="acoes"><button class="sec" onclick="digitarCodigoObra()">Digitar o código da obra</button></div>`; // [v1.015]
     return;
   }
 
@@ -742,6 +926,7 @@ function pararCamera() {
 }
 
 function fecharScanner() {
+  camNum++; // [v1.015]
   pararCamera();
   fecharModal("modal-qr");
 }
@@ -751,10 +936,7 @@ function fecharScanner() {
 async function abrirSelfie(titulo) {
   $("qr-status").innerHTML = `<strong>${escapar(titulo)}</strong> Abrindo a câmera frontal...`;
   try {
-    streamCam = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-      audio: false
-    });
+    if (!await abrirCamera({ facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } })) return;
   } catch (e) {
     // sem câmera frontal no app: usa a câmera do celular, com foto reduzida
     $("qr-status").innerHTML = `<strong>${escapar(titulo)}</strong><div class="acoes"><button onclick="pedirFoto()">Tirar foto e registrar</button></div>`;
@@ -812,31 +994,38 @@ async function registrarPonto(qr, foto) {
   let pos = posPromessa ? await posPromessa : null; // [v1.008] GPS já buscado durante a leitura do QR
   posPromessa = null;
   if (!pos || pos instanceof Error) pos = await obterPosicao(30000);
+  if (!$("modal-qr").classList.contains("aberto")) return; // [v1.015] tocou em Cancelar enquanto o GPS respondia
   const coords = pos.coords;
   const dados = { qr, foto, lat: coords.latitude, lng: coords.longitude, precisao: coords.accuracy };
   // [v1.013] código e horário do registro saem daqui antes do envio: se a resposta demorar e o app
   // guardar no aparelho, o servidor reconhece o mesmo registro no reenvio e não duplica
   const idLocal = novoIdLocal();
   const horaAparelho = Date.now();
-  const fila = await filaDe(eu.matricula);
+  const vistoEm = Number(localStorage.getItem(CHAVE_VISTO)) || ""; // [v1.015]
+  const ultimaOnline = JSON.parse(localStorage.getItem(CHAVE_ULTIMA) || "null"); // [v1.015] vale também com sinal caindo entre as batidas
+  if (ultimaOnline && ultimaOnline.id === eu.id && Math.abs(horaAparelho - ultimaOnline.em) < 60000) throw new Error("Aguarde 1 minuto para registrar de novo.");
+  const fila = await filaDe(eu);
   // [v1.005] se já há registros guardados, o novo entra na fila para manter a ordem das batidas
   if (!fila.length && navigator.onLine !== false) {
     $("qr-status").textContent = "Registrando...";
     try {
       const reg = await api("pontoRegistrar", { ...dados, idLocal });
+      // [v1.015] já está gravado: uma falha ao atualizar a tela não pode parecer que o ponto não entrou
+      localStorage.setItem(CHAVE_ULTIMA, JSON.stringify({ id: eu.id, em: horaAparelho }));
+      somarBatida(reg);
       fecharModal("modal-qr");
-      await atualizarStatusPonto();
-      $("p-acao").innerHTML = `<p class="sucesso">✔ ${escapar(reg.tipo)} registrada às ${escapar(reg.hora)}</p>`;
+      await atualizarStatusPonto().catch(() => {});
+      if ($("p-acao")) $("p-acao").innerHTML = `<p class="sucesso">✔ ${escapar(reg.tipo)} registrada às ${escapar(reg.hora)}</p>`;
       return;
     } catch (e) {
-      if (!e.offline && !/ocupado/i.test(e.message)) throw e; // [v1.013] servidor ocupado: guarda e envia depois
+      if (!e.offline && !/ocupado/i.test(e.message) && !SESSAO_CAIU.test(e.message)) throw e; // [v1.013] servidor ocupado: guarda e envia depois
     }
   }
   const ultimo = fila[fila.length - 1];
   if (ultimo && horaAparelho - ultimo.horaAparelho < 60000) throw new Error("Aguarde 1 minuto para registrar de novo.");
   const ancora = JSON.parse(localStorage.getItem(CHAVE_ANCORA) || "null");
   const item = {
-    ...dados, idLocal, matricula: eu.matricula,
+    ...dados, idLocal, matricula: eu.matricula, colabId: eu.id, vistoEm, // [v1.015]
     horaAparelho, gpsHora: pos.timestamp || "",
     desvioAncora: ancora ? ancora.desvio : "", ancoraEm: ancora ? ancora.em : ""
   };
@@ -844,7 +1033,7 @@ async function registrarPonto(qr, foto) {
   await pedirEnvioSegundoPlano(); // [v1.010]
   fecharModal("modal-qr");
   await atualizarStatusPonto().catch(() => {});
-  $("p-acao").innerHTML = `<p class="sucesso">✔ Ponto guardado no aparelho às ${horaDe(item.horaAparelho)}.</p>
+  if ($("p-acao")) $("p-acao").innerHTML = `<p class="sucesso">✔ Ponto guardado no aparelho às ${horaDe(item.horaAparelho)}.</p>
     <p class="aviso">Será enviado sozinho quando houver internet. Não desinstale o app nem limpe os dados do navegador até lá.</p>`;
   atualizarBarra();
   sincronizar();
@@ -882,19 +1071,25 @@ function filaAbrir() {
 }
 
 async function filaOp(modo, fn, loja = "fila") {
+  // [v1.015] o iPhone às vezes fecha o banco com o app em segundo plano: abre de novo e repete
+  try { return await filaTentar(modo, fn, loja); } catch (e) { bancoFila = null; return filaTentar(modo, fn, loja); }
+}
+
+async function filaTentar(modo, fn, loja) {
   const db = await filaAbrir();
   return new Promise((ok, erro) => {
     const tx = db.transaction(loja, modo);
+    tx.onabort = () => erro(tx.error || new Error("Não consegui guardar no aparelho. Verifique o espaço livre."));
     const req = fn(tx.objectStore(loja));
     tx.oncomplete = () => ok(req ? req.result : undefined);
     tx.onerror = () => erro(tx.error);
   });
 }
 
-async function filaDe(matricula) {
+async function filaDe(pessoa) { // [v1.015] pela pessoa (id); registros antigos, pela matrícula
   try {
     const todos = await filaOp("readonly", st => st.getAll());
-    return todos.filter(it => String(it.matricula) === String(matricula)).sort((a, b) => a.horaAparelho - b.horaAparelho);
+    return todos.filter(it => it.colabId ? it.colabId === pessoa.id : String(it.matricula) === String(pessoa.matricula)).sort((a, b) => a.horaAparelho - b.horaAparelho);
   } catch (e) {
     return [];
   }
@@ -906,7 +1101,7 @@ function filaApagar(idLocal) { return filaOp("readwrite", st => st.delete(idLoca
    mesmo com o app fechado. Ele usa a sessão guardada aqui no IndexedDB. */
 function sessaoParaSW() {
   const dados = sessao && sessao.token && sessao.eu
-    ? { token: sessao.token, matricula: sessao.eu.matricula, api: API_URL } : null;
+    ? { token: sessao.token, matricula: sessao.eu.matricula, colabId: sessao.eu.id, api: API_URL } : null;
   filaOp("readwrite", st => dados ? st.put(dados, "sessao") : st.delete("sessao"), "cfg").catch(() => {});
 }
 
@@ -962,9 +1157,10 @@ async function sincronizar() {
 async function sincronizarAgora() {
   if (sincronizando || !sessao || !eu) return;
   sincronizando = true;
+  const token = sessao.token; // [v1.016]
   let enviados = 0;
   try {
-    let fila = await filaDe(eu.matricula);
+    let fila = await filaDe(eu);
     while (fila.length) {
       const lote = fila.slice(0, LOTE_ENVIO);
       const r = await api("pontoLote", { itens: lote, relogio: Date.now() });
@@ -981,16 +1177,13 @@ async function sincronizarAgora() {
         }
       }
       if (!avancou) break; // erro temporário: tenta de novo mais tarde
-      fila = await filaDe(eu.matricula);
+      fila = await filaDe(eu);
     }
   } catch (e) {
-    if (!e.offline && /expirada|não permitido/i.test(e.message)) {
-      const n = (await filaDe(eu.matricula)).length;
-      sessao = null;
-      localStorage.removeItem(CHAVE_SESSAO);
-      sessaoParaSW();
+    if (!e.offline && SESSAO_CAIU.test(e.message)) {
       sincronizando = false;
-      return telaLogin(`Sua sessão expirou. Entre de novo para enviar ${n} registro(s) guardado(s) no aparelho.`);
+      if (sessao && sessao.token !== token) return sincronizar(); // [v1.016] já entrou de novo: envia com o login novo
+      return encerrarSessao(e.message, token);
     }
   }
   sincronizando = false;
@@ -1002,7 +1195,7 @@ async function atualizarBarra() {
   const barra = $("barra-off");
   if (!eu || !sessao) { barra.classList.add("oculto"); return; }
   await trazerRecusadosSW(); // [v1.010]
-  const fila = await filaDe(eu.matricula);
+  const fila = await filaDe(eu);
   const rec = JSON.parse(localStorage.getItem(CHAVE_RECUSADOS) || "[]").filter(x => String(x.matricula) === String(eu.matricula));
   const partes = [];
   let alerta = false;
@@ -1044,10 +1237,16 @@ function aoSairDoApp() {
   if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage("rhcontrol-enviar");
   pedirEnvioSegundoPlano();
 }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") aoSairDoApp(); });
+document.addEventListener("visibilitychange", () => { marcarVisto(); if (document.visibilityState === "hidden") aoSairDoApp(); });
 window.addEventListener("pagehide", aoSairDoApp);
 window.addEventListener("offline", atualizarBarra);
-setInterval(() => { sincronizar(); }, 60000);
+setInterval(() => { marcarVisto(); sincronizar(); }, 60000);
+
+// [v1.015] guarda o horário mais tarde já visto neste aparelho; se o relógio for atrasado, a batida vai para revisão
+function marcarVisto() {
+  if (Date.now() > (Number(localStorage.getItem(CHAVE_VISTO)) || 0)) localStorage.setItem(CHAVE_VISTO, String(Date.now()));
+}
+marcarVisto();
 
 /* ============================================================
    6. FUNCIONÁRIO - MEUS REGISTROS
@@ -1057,7 +1256,8 @@ async function telaMeus() {
     <h2>Meus registros</h2>
     <div class="card nao-imprimir">
       <label>Mês</label>
-      <input id="mm-mes" type="month" value="${mesAtual()}" onchange="carregarMeus()">
+      <input id="mm-mes" type="month" value="${mesAtual()}" onchange="trocarFiltro('mm-area', carregarMeus)">
+      <div class="acoes"><button onclick="abrirCorrecao('')">Pedir correção</button></div>
     </div>
     <div class="card" id="mm-area"></div>`;
   await carregarMeus();
@@ -1065,7 +1265,132 @@ async function telaMeus() {
 
 async function carregarMeus() {
   const r = await api("bancoMes", { mes: $("mm-mes").value });
-  $("mm-area").innerHTML = blocoResumo(r, false) + tabelaDias(r, false) + tabelaAjustes(r, false) + tabelaAbonos(r, false);
+  meusAtual = r;
+  $("mm-area").innerHTML = tabelaCorrecoes(r) + blocoResumo(r, false) + tabelaDias(r, false) + tabelaAjustes(r, false) + tabelaAbonos(r, false);
+}
+
+/* [v1.016] PEDIDO DE CORREÇÃO (funcionário) */
+const NOME_STATUS = { aguardando: "aguardando o RH", aprovado: "aprovado", recusado: "recusado", cancelado: "cancelado" };
+function textoCorrecao(p) {
+  const dia = `${NOME_DIA[new Date(p.data + "T12:00:00").getDay()].slice(0, 3)}, ${fdata(p.data)}`;
+  return p.tipo === "incluir" ? `${dia}: incluir batida às ${p.hora}`
+    : p.tipo === "alterar" ? `${dia}: mudar ${p.horaAntiga} para ${p.hora}` : `${dia}: tirar a batida das ${p.horaAntiga}`;
+}
+function tabelaCorrecoes(r) {
+  const lista = r.correcoes || [];
+  if (!lista.length) return "";
+  return `<h3>Meus pedidos</h3>` + lista.map(p => `<div class="pedido">
+    <p><strong>${escapar(textoCorrecao(p))}</strong> <span class="badge ${escapar(p.status)}">${NOME_STATUS[p.status] || ""}</span></p>
+    <p class="aviso">Motivo: ${escapar(p.motivo)}</p>
+    ${p.resposta ? `<p>Resposta do RH: ${escapar(p.resposta)}</p>` : ""}
+    ${p.status === "aguardando" ? `<button class="sec mini nao-imprimir" onclick="cancelarCorrecao('${escapar(p.id)}')">Cancelar pedido</button>` : ""}
+  </div>`).join("");
+}
+// dia = "" abre só para incluir (dia sem linha na tabela)
+function abrirCorrecao(dia) {
+  if (!meusAtual || !meusAtual.prazoCorrecao) { alert("Espere o mês carregar com internet e tente de novo."); return; }
+  const prazo = meusAtual.prazoCorrecao;
+  const d = dia ? meusAtual.dias.find(x => x.data === dia) : null;
+  const marcas = d ? d.marcas : [];
+  $("mc-tipos").classList.toggle("oculto", !marcas.length);
+  $("mc-batida").innerHTML = marcas.map(m => `<option value="${escapar(m.id)}">${escapar(m.hora)}${m.diaSeguinte ? " (dia seguinte)" : ""} ${NOME_TIPO[m.tipo] || ""}</option>`).join("");
+  $("mc-data").min = prazo.desde;
+  $("mc-data").max = prazo.ate;
+  $("mc-data").value = dia || prazo.ate;
+  $("mc-hora").value = "";
+  $("mc-motivo").value = "";
+  $("mc-titulo").textContent = dia ? `Pedir correção: ${fdata(dia)}` : "Pedir correção: esqueci de bater";
+  tipoCorrecao("incluir");
+  $("modal-correcao").classList.add("aberto");
+}
+function tipoCorrecao(tipo) {
+  correcaoTipo = tipo;
+  $("mc-erro").textContent = "";
+  document.querySelectorAll("#mc-tipos button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tipo === tipo)));
+  $("mc-c-batida").classList.toggle("oculto", tipo === "incluir");
+  $("mc-c-data").classList.toggle("oculto", tipo !== "incluir");
+  $("mc-c-hora").classList.toggle("oculto", tipo === "excluir");
+}
+async function enviarCorrecao() {
+  const dados = { tipo: correcaoTipo, motivo: $("mc-motivo").value };
+  if (correcaoTipo === "incluir") dados.data = $("mc-data").value; else dados.marcacaoId = $("mc-batida").value;
+  if (correcaoTipo !== "excluir") dados.hora = $("mc-hora").value;
+  const falta = correcaoTipo === "incluir" && !dados.data ? "Informe o dia." : correcaoTipo !== "excluir" && !dados.hora ? "Informe a hora certa."
+    : dados.motivo.trim().length < 3 ? "Conte o motivo do pedido." : "";
+  if (falta) { $("mc-erro").textContent = falta; return; }
+  if (navigator.onLine === false) { $("mc-erro").textContent = "Você está sem internet. O pedido precisa de sinal para ser enviado."; return; }
+  await gravarRH("correcaoPedir", dados, "mc-erro", () => {
+    if (dados.data) $("mm-mes").value = dados.data.slice(0, 7); // mostra o mês do pedido
+    window.scrollTo({ top: 0, behavior: "smooth" }); // o pedido novo aparece no alto
+    return carregarMeus().catch(mostrarErro);
+  }, () => fecharModal("modal-correcao"));
+}
+async function cancelarCorrecao(id) {
+  if (!confirm("Cancelar este pedido de correção?")) return;
+  await gravarRH("correcaoCancelar", { id }, "", () => carregarMeus().catch(mostrarErro));
+}
+
+/* [v1.016] PEDIDOS (RH) */
+function mostrarConta(total) {
+  const b = document.querySelector('button.nav[data-aba="pedidos"]');
+  if (b) b.innerHTML = "Pedidos" + (total ? `<span class="conta" aria-label="${total} aguardando">${total}</span>` : "");
+}
+function contarPedidos() {
+  api("correcoesPendentes").then(r => mostrarConta(r.total)).catch(() => {}); // sem internet: fica sem o número
+}
+async function telaPedidos() {
+  conteudo.innerHTML = `
+    <h2>Pedidos de correção</h2>
+    <div class="acoes" style="margin:0 0 14px"><button class="sec" onclick="trocarFiltro('pe-area', carregarPedidos)">Atualizar</button></div>
+    <div id="pe-area"><p class="vazio">Carregando...</p></div>`;
+  await carregarPedidos();
+}
+async function carregarPedidos() {
+  const r = await api("correcoesListar");
+  mostrarConta(r.pendentes.length);
+  $("pe-area").innerHTML = `
+    <div class="card">
+      <h3>Aguardando você</h3>
+      ${r.pendentes.length ? r.pendentes.map(cartaoPedido).join("") : `<p class="vazio">Nenhum pedido aguardando.</p>`}
+    </div>
+    <div class="card">
+      <h3>Últimos respondidos</h3>
+      ${r.decididas.length ? r.decididas.map(p => `<div class="pedido">
+        <p><strong>${escapar(p.nome)}</strong> <span class="badge ${escapar(p.status)}">${NOME_STATUS[p.status] || ""}</span></p>
+        <p>${escapar(textoCorrecao(p))}</p>
+        <p class="aviso">Motivo: ${escapar(p.motivo)}</p>
+        ${p.resposta ? `<p class="aviso">Resposta: ${escapar(p.resposta)}</p>` : ""}
+        ${p.decididoEm ? `<p class="aviso">${p.decididoPor ? `Por ${escapar(p.decididoPor)}, em ` : "Em "}${new Date(p.decididoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p>` : ""}
+      </div>`).join("") : `<p class="vazio">Nenhum pedido respondido ainda.</p>`}
+    </div>`;
+}
+function caixaDia(titulo, d) {
+  const estado = d.incompleto ? "Incompleto" : d.falta ? "Falta" : fhoras(d.trabalhado);
+  return `<div class="caixa"><small>${titulo}</small><strong>${estado}</strong>
+    <p class="aviso" style="margin:4px 0 0">${d.marcas.length ? escapar(d.marcas.join(" · ")) : "sem batida"}</p>
+    ${d.extraMin > 0 ? `<p class="aviso" style="margin:4px 0 0">extra ${fhoras(d.extraMin)}</p>` : ""}</div>`;
+}
+function cartaoPedido(p) {
+  const v = p.previa || {};
+  const id = escapar(p.id);
+  return `<div class="pedido">
+    <p><strong>${escapar(p.nome)}</strong> <span class="aviso">Matrícula ${escapar(p.matricula)}</span></p>
+    <p>${escapar(textoCorrecao(p))}</p>
+    <p class="aviso">Motivo: ${escapar(p.motivo)}</p>
+    ${v.problema ? `<p class="erro">${escapar(v.problema)}</p>` : ""}
+    ${v.antes ? `<div class="resumo">${caixaDia("Como está", v.antes)}${caixaDia("Se aprovar", v.depois)}</div>
+      <p class="aviso">Saldo do mês: ${fhoras(v.saldoMesAntes)} → ${fhoras(v.saldoMesDepois)}</p>` : ""}
+    ${p.propria ? `<p class="aviso">Este pedido é seu. Outro RH precisa responder.</p>` : `
+    <div class="campo"><label for="pe-r-${id}">Resposta (obrigatória para recusar)</label><input id="pe-r-${id}" maxlength="300"></div>
+    <p class="erro" id="pe-e-${id}" aria-live="polite"></p>
+    <div class="acoes">${v.problema ? "" : `<button onclick="decidirPedido('${id}','aprovar')">Aprovar</button>`}
+      <button class="perigo" onclick="decidirPedido('${id}','recusar')">Recusar</button></div>`}
+  </div>`;
+}
+async function decidirPedido(id, decisao) {
+  const resposta = $("pe-r-" + id).value.trim();
+  if (decisao === "recusar" && !resposta) { $("pe-e-" + id).textContent = "Escreva ao funcionário por que o pedido foi recusado."; $("pe-r-" + id).focus(); return; }
+  await gravarRH("correcaoDecidir", { id, decisao, resposta }, "pe-e-" + id, () => carregarPedidos().catch(mostrarErro), contarPedidos);
 }
 
 /* ============================================================
@@ -1110,6 +1435,7 @@ async function telaColaboradores() {
     <div class="card">
       <h3>${editando ? "Editar colaborador" : "Novo colaborador"}</h3>
       <div class="grid">
+        <input type="hidden" id="c-id" value="${escapar(c.id)}">
         <div><label>Matrícula</label><input id="c-mat" value="${escapar(c.matricula)}"></div>
         <div><label>Nome</label><input id="c-nome" value="${escapar(c.nome)}"></div>
         <div><label>Cargo</label><input id="c-cargo" value="${escapar(c.cargo)}"></div>
@@ -1159,54 +1485,51 @@ async function telaColaboradores() {
             <td>${x.ativo ? "Ativo" : "Inativo"}
               ${x.jornadaAntiga ? `<span class="badge f90">jornada antiga, revisar</span>` : ""}
               ${x.bloqueado ? `<span class="badge f100">bloqueado</span>` : ""}</td>
-            <td><button class="sec mini" onclick="editarColaborador('${escapar(x.matricula)}')">Editar</button>
-              ${x.bloqueado ? `<button class="sec mini" onclick="desbloquearColaborador('${escapar(x.matricula)}')">Desbloquear</button>` : ""}</td>
+            <td><button class="sec mini" onclick="editarColaborador('${escapar(x.id)}')">Editar</button>
+              ${x.bloqueado ? `<button class="sec mini" onclick="desbloquearColaborador('${escapar(x.id)}')">Desbloquear</button>` : ""}</td>
           </tr>`).join("")}</tbody>
         </table></div>` : `<p class="vazio">Nenhum colaborador cadastrado.</p>`}
     </div>`;
 }
 
-function editarColaborador(matricula) {
-  colabEdit = colabsCache.find(c => c.matricula === matricula) || null;
-  telaColaboradores().catch(mostrarErro);
-  window.scrollTo({ top: 0, behavior: "smooth" });
+function editarColaborador(id) {
+  colabEdit = colabsCache.find(c => c.id === id) || null;
+  ir("colaboradores");
 }
 
 // [v1.004] libera o acesso de quem foi bloqueado por senha errada
-async function desbloquearColaborador(matricula) {
-  try {
-    await api("colaboradorDesbloquear", { matricula });
-    telaColaboradores();
-  } catch (e) {
-    $("c-erro").textContent = e.message;
-  }
+async function desbloquearColaborador(id) {
+  const c = colabsCache.find(x => x.id === id);
+  if (c) await gravarRH("colaboradorDesbloquear", { matricula: c.matricula }, "c-erro", () => ir("colaboradores"));
 }
 
 function cancelarColaborador() {
   colabEdit = null;
-  telaColaboradores().catch(mostrarErro);
+  ir("colaboradores");
 }
 
-async function salvarColaborador() {
-  try {
-    await api("colaboradorSalvar", {
-      id: colabEdit ? colabEdit.id : undefined,
-      matricula: $("c-mat").value,
-      nome: $("c-nome").value,
-      cargo: $("c-cargo").value,
-      departamento: $("c-dep").value,
-      salario: $("c-sal").value,
-      admissao: $("c-adm").value,
-      perfil: $("c-perfil").value,
-      senha: $("c-senha").value,
-      ativo: $("c-ativo").value === "1",
-      jornada: lerJornadaForm(),
-      jornadaDesde: $("c-jdesde") ? $("c-jdesde").value : "" // [v1.014]
-    });
-    colabEdit = null;
-    telaColaboradores();
-  } catch (e) {
-    $("c-erro").textContent = e.message;
+async function salvarColaborador(confirmaRegistros = false) {
+  const dados = {
+    confirmaRegistros, // [v1.015]
+    id: $("c-id").value || undefined,
+    matricula: $("c-mat").value,
+    nome: $("c-nome").value,
+    cargo: $("c-cargo").value,
+    departamento: $("c-dep").value,
+    salario: $("c-sal").value,
+    admissao: $("c-adm").value,
+    perfil: $("c-perfil").value,
+    senha: $("c-senha").value,
+    ativo: $("c-ativo").value === "1",
+    jornada: lerJornadaForm(),
+    jornadaDesde: $("c-jdesde") ? $("c-jdesde").value : "" // [v1.014]
+  };
+  const minha = telaNum;
+  const r = await gravarRH("colaboradorSalvar", dados, "c-erro", () => { colabEdit = null; ir("colaboradores"); }, () => { colabEdit = null; });
+  // [v1.015] matrícula que já tem registros sem dono: só segue se forem da mesma pessoa
+  if (r && r.erro && minha === telaNum && /sem dono no cadastro/.test(r.erro.message)
+    && confirm(r.erro.message + " Eles são desta mesma pessoa? OK junta os registros a ela. Se eram de outra pessoa, toque em Cancelar e use outra matrícula.")) {
+    return salvarColaborador(true);
   }
 }
 
@@ -1223,6 +1546,7 @@ async function telaObras() {
     <div class="card">
       <h3>${editando ? "Editar obra" : "Nova obra"}</h3>
       <div class="grid">
+        <input type="hidden" id="o-id" value="${escapar(o.id)}">
         <div><label>Nome</label><input id="o-nome" value="${escapar(o.nome)}"></div>
         <div><label>Endereço</label><input id="o-end" value="${escapar(o.endereco)}"></div>
         <div><label>Latitude</label><input id="o-lat" value="${o.lat ?? ""}"></div>
@@ -1263,41 +1587,36 @@ async function telaObras() {
 
 function editarObra(id) {
   obraEdit = obrasCache.find(o => o.id === id) || null;
-  telaObras().catch(mostrarErro);
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  ir("obras");
 }
 
 function cancelarObra() {
   obraEdit = null;
-  telaObras().catch(mostrarErro);
+  ir("obras");
 }
 
 async function usarMinhaLocalizacao() {
+  const minha = telaNum; // [v1.015] GPS demorado não preenche o formulário de outra obra
   try {
     const c = await obterLocal();
+    if (minha !== telaNum) return;
     $("o-lat").value = c.latitude.toFixed(6);
     $("o-lng").value = c.longitude.toFixed(6);
   } catch (e) {
-    $("o-erro").textContent = e.message;
+    if (minha === telaNum) $("o-erro").textContent = e.message;
   }
 }
 
 async function salvarObra() {
-  try {
-    await api("obraSalvar", {
-      id: obraEdit ? obraEdit.id : undefined,
-      nome: $("o-nome").value,
-      endereco: $("o-end").value,
-      lat: $("o-lat").value,
-      lng: $("o-lng").value,
-      raio: $("o-raio").value,
-      ativa: $("o-ativa").value === "1"
-    });
-    obraEdit = null;
-    telaObras();
-  } catch (e) {
-    $("o-erro").textContent = e.message;
-  }
+  await gravarRH("obraSalvar", {
+    id: $("o-id").value || undefined,
+    nome: $("o-nome").value,
+    endereco: $("o-end").value,
+    lat: $("o-lat").value,
+    lng: $("o-lng").value,
+    raio: $("o-raio").value,
+    ativa: $("o-ativa").value === "1"
+  }, "o-erro", () => { obraEdit = null; ir("obras"); }, () => { obraEdit = null; });
 }
 
 // [v1.012] o gerador de QR (só o RH usa) é carregado na hora, para não atrasar a abertura do app
@@ -1336,9 +1655,9 @@ async function telaMarcacoes() {
     <div class="card nao-imprimir">
       <div class="grid">
         <div><label>Colaborador</label>
-          <select id="m-colab" onchange="carregarMarcacoes()">${opcaoColab()}</select></div>
+          <select id="m-colab" onchange="trocarFiltro('m-area', carregarMarcacoes)">${opcaoColab()}</select></div>
         <div><label>Mês</label>
-          <input id="m-mes" type="month" value="${mesAtual()}" onchange="carregarMarcacoes()"></div>
+          <input id="m-mes" type="month" value="${mesAtual()}" onchange="trocarFiltro('m-area', carregarMarcacoes)"></div>
       </div>
     </div>
     <div class="card" id="m-area"></div>
@@ -1364,30 +1683,20 @@ async function carregarMarcacoes() {
 }
 
 async function incluirMarcacao() {
-  try {
-    await api("marcacaoIncluir", {
-      matricula: $("m-colab").value,
-      data: $("mi-data").value,
-      hora: $("mi-hora").value,
-      tipo: $("mi-tipo").value,
-      motivo: $("mi-motivo").value
-    });
-    $("mi-erro").textContent = "";
-    $("mi-motivo").value = "";
-    await carregarMarcacoes();
-  } catch (e) {
-    $("mi-erro").textContent = e.message;
-  }
+  await gravarRH("marcacaoIncluir", {
+    matricula: $("m-colab").value,
+    data: $("mi-data").value,
+    hora: $("mi-hora").value,
+    tipo: $("mi-tipo").value,
+    motivo: $("mi-motivo").value
+  }, "mi-erro", () => { $("mi-motivo").value = ""; return carregarMarcacoes(); });
 }
 
 async function excluirMarcacao(id) {
-  if (!confirm("Excluir esta marcação? A ação fica registrada no histórico.")) return;
-  try {
-    await api("marcacaoExcluir", { id });
-    await carregarMarcacoes();
-  } catch (e) {
-    alert(e.message);
-  }
+  const motivo = prompt("Excluir esta marcação? A exclusão fica no histórico.\n\nMotivo (obrigatório):", ""); // [v1.016]
+  if (motivo === null) return;
+  if (!motivo.trim()) { alert("Nada foi excluído: informe o motivo."); return; }
+  await gravarRH("marcacaoExcluir", { id, motivo }, "", carregarMarcacoes);
 }
 
 /* ============================================================
@@ -1400,9 +1709,9 @@ async function telaBanco() {
     <div class="card nao-imprimir">
       <div class="grid">
         <div><label>Colaborador</label>
-          <select id="b-colab" onchange="carregarBanco()">${opcaoColab()}</select></div>
+          <select id="b-colab" onchange="trocarFiltro('b-area', carregarBanco)">${opcaoColab()}</select></div>
         <div><label>Mês</label>
-          <input id="b-mes" type="month" value="${mesAtual()}" onchange="carregarBanco()"></div>
+          <input id="b-mes" type="month" value="${mesAtual()}" onchange="trocarFiltro('b-area', carregarBanco)"></div>
       </div>
       <div class="acoes">
         <button class="sec" onclick="window.print()">Imprimir espelho</button>
@@ -1437,7 +1746,7 @@ async function telaBanco() {
 
 async function carregarBanco() {
   const matricula = $("b-colab").value;
-  const mes = $("b-mes").value;
+  const mes = $("b-mes").value || mesAtual();
   const r = await api("bancoMes", { matricula, mes });
   $("b-area").innerHTML = `
     ${blocoResumo(r, true)}
@@ -1447,7 +1756,7 @@ async function carregarBanco() {
         <option value="pagamento" ${r.resumoMes.destino === "pagamento" ? "selected" : ""}>Pagamento</option>
         <option value="banco" ${r.resumoMes.destino === "banco" ? "selected" : ""}>Banco de horas</option>
       </select>
-      <button class="sec mini" onclick="salvarDestino('${escapar(matricula)}','${mes}')">Salvar destino</button>
+      <button class="sec mini" onclick="salvarDestino('${escapar(r.mes)}')">Salvar destino</button>
     </div>
     ${tabelaDias(r, true)}
     ${tabelaAjustes(r, true)}
@@ -1456,67 +1765,36 @@ async function carregarBanco() {
 
 // [v1.014] atestado ou abono
 async function registrarAbono() {
-  try {
-    await api("abonoRegistrar", {
-      matricula: $("b-colab").value,
-      data: $("at-data").value,
-      tipo: $("at-tipo").value,
-      horas: $("at-horas").value,
-      motivo: $("at-motivo").value
-    });
-    $("at-erro").textContent = "";
-    $("at-horas").value = "";
-    $("at-motivo").value = "";
-    await carregarBanco();
-  } catch (e) {
-    $("at-erro").textContent = e.message;
-  }
+  await gravarRH("abonoRegistrar", {
+    matricula: $("b-colab").value,
+    data: $("at-data").value,
+    tipo: $("at-tipo").value,
+    horas: $("at-horas").value,
+    motivo: $("at-motivo").value
+  }, "at-erro", () => { $("at-horas").value = $("at-motivo").value = ""; return carregarBanco(); });
 }
 
 async function excluirAbono(id) {
   if (!confirm("Excluir este atestado ou abono? O dia volta a descontar.")) return;
-  try {
-    await api("abonoExcluir", { id });
-    await carregarBanco();
-  } catch (e) {
-    alert(e.message);
-  }
+  await gravarRH("abonoExcluir", { id }, "", carregarBanco);
 }
 
-async function salvarDestino(matricula, mes) {
-  try {
-    await api("destinoSalvar", { matricula, mes, destino: $("dest-sel").value });
-    await carregarBanco();
-  } catch (e) {
-    alert(e.message);
-  }
+async function salvarDestino(mes) {
+  await gravarRH("destinoSalvar", { matricula: $("b-colab").value, mes, destino: $("dest-sel").value }, "", carregarBanco);
 }
 
 async function registrarAjuste() {
-  try {
-    await api("ajusteRegistrar", {
-      matricula: $("b-colab").value,
-      data: $("ab-data").value,
-      horas: $("ab-horas").value,
-      motivo: $("ab-motivo").value
-    });
-    $("ab-erro").textContent = "";
-    $("ab-horas").value = "";
-    $("ab-motivo").value = "";
-    await carregarBanco();
-  } catch (e) {
-    $("ab-erro").textContent = e.message;
-  }
+  await gravarRH("ajusteRegistrar", {
+    matricula: $("b-colab").value,
+    data: $("ab-data").value,
+    horas: $("ab-horas").value,
+    motivo: $("ab-motivo").value
+  }, "ab-erro", () => { $("ab-horas").value = $("ab-motivo").value = ""; return carregarBanco(); });
 }
 
 async function excluirAjuste(id) {
   if (!confirm("Excluir este ajuste?")) return;
-  try {
-    await api("ajusteExcluir", { id });
-    await carregarBanco();
-  } catch (e) {
-    alert(e.message);
-  }
+  await gravarRH("ajusteExcluir", { id }, "", carregarBanco);
 }
 
 /* ============================================================
@@ -1531,6 +1809,7 @@ async function telaFeriados() {
     <div class="card">
       <h3>${editando ? "Editar feriado" : "Novo feriado"}</h3>
       <div class="grid">
+        <input type="hidden" id="fe-id" value="${escapar(f.id)}">
         <div><label>Data</label><input id="fe-data" type="date" value="${f.data}"></div>
         <div><label>Nome</label><input id="fe-nome" value="${escapar(f.nome)}" placeholder="Ex.: Aniversário de Barreiras"></div>
       </div>
@@ -1561,37 +1840,22 @@ async function telaFeriados() {
 
 function editarFeriado(id) {
   feriadoEdit = feriadosCache.find(f => f.id === id) || null;
-  telaFeriados().catch(mostrarErro);
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  ir("feriados");
 }
 
 function cancelarFeriado() {
   feriadoEdit = null;
-  telaFeriados().catch(mostrarErro);
+  ir("feriados");
 }
 
 async function salvarFeriado() {
-  try {
-    await api("feriadoSalvar", {
-      id: feriadoEdit ? feriadoEdit.id : undefined,
-      data: $("fe-data").value,
-      nome: $("fe-nome").value
-    });
-    feriadoEdit = null;
-    telaFeriados();
-  } catch (e) {
-    $("fe-erro").textContent = e.message;
-  }
+  await gravarRH("feriadoSalvar", { id: $("fe-id").value || undefined, data: $("fe-data").value, nome: $("fe-nome").value },
+    "fe-erro", () => { feriadoEdit = null; ir("feriados"); }, () => { feriadoEdit = null; });
 }
 
 async function excluirFeriado(id) {
   if (!confirm("Excluir este feriado? A data passa a ser calculada como dia normal.")) return;
-  try {
-    await api("feriadoExcluir", { id });
-    telaFeriados();
-  } catch (e) {
-    alert(e.message);
-  }
+  await gravarRH("feriadoExcluir", { id }, "", () => ir("feriados"));
 }
 
 /* ============================================================
@@ -1625,15 +1889,21 @@ async function telaRelatorios() {
 }
 
 async function gerarRelatorio() {
+  const minha = ++telaNum; // [v1.015] pedido novo descarta o anterior: a tabela é sempre a do filtro escolhido
+  relatorioAtual = null;
+  $("r-erro").textContent = "";
+  $("area-impressao").innerHTML = `<p class="vazio">Carregando...</p>`;
   try {
     const tipo = $("r-tipo").value;
-    const mes = $("r-mes").value;
+    const mes = $("r-mes").value || mesAtual();
     const matricula = $("r-colab").value;
     const lista = await api(tipo === "horas" ? "relatorioHoras" : "relatorioPontos", { matricula, mes });
     relatorioAtual = tipo === "horas" ? montarRelatorioHoras(lista, mes) : montarRelatorioPontos(lista, mes);
     $("area-impressao").innerHTML = relatorioAtual.html;
-    $("r-erro").textContent = "";
   } catch (e) {
+    if (minha !== telaNum || e.abandonado) return;
+    if (!e.offline && SESSAO_CAIU.test(e.message)) return encerrarSessao(e.message);
+    $("area-impressao").innerHTML = `<p class="vazio">O relatório não foi gerado.</p>`;
     $("r-erro").textContent = e.message;
   }
 }
@@ -1717,7 +1987,7 @@ function blocoResumo(r, rh) {
     </div>
     ${res.faltas ? `<p class="erro">${res.faltas} falta(s) no mês: ${(r.dias || []).filter(d => d.falta && !d.abono).map(d => fdata(d.data)).join(", ")}. Cada falta desconta as horas previstas do banco${rh ? "; com atestado ou abono, o dia não desconta" : ""}.</p>` : ""}
     ${res.destino ? `<p class="aviso">Destino das extras neste mês: ${res.destino === "banco" ? "banco de horas" : "pagamento"}</p>` : ""}
-    ${(() => { const inc = (r.dias || []).filter(d => d.incompleto); return inc.length ? `<p class="erro">${inc.length} dia(s) sem a saída: ${inc.map(d => fdata(d.data)).join(", ")}. Esses dias ficam fora da conta até o RH lançar a marcação.</p>` : ""; })()}`;
+    ${(() => { const inc = (r.dias || []).filter(d => d.incompleto); return inc.length ? `<p class="erro">${inc.length} dia(s) sem a saída: ${inc.map(d => fdata(d.data)).join(", ")}. Esses dias ficam fora da conta até ${rh ? "o RH lançar a marcação" : "a correção: toque em Corrigir no dia"}.</p>` : ""; })()}`;
 }
 
 function tabelaDias(r, rh) {
@@ -1728,7 +1998,8 @@ function tabelaDias(r, rh) {
     <thead><tr><th>Data</th><th>Marcações</th><th class="num">Trabalhado</th><th class="num">Previsto</th><th class="num">Extra</th><th class="num">Saldo</th></tr></thead>
     <tbody>${r.dias.map(d => `<tr>
       <td>${fdata(d.data)} <span class="aviso" style="margin:0">${NOME_DIA[d.dow].slice(0, 3)}</span>
-        ${d.feriado ? `<span class="badge feriado">feriado</span>` : ""}${extraDia(d)}</td>
+        ${d.feriado ? `<span class="badge feriado">feriado</span>` : ""}${extraDia(d)}
+        ${!rh && r.prazoCorrecao && d.data >= r.prazoCorrecao.desde ? `<br><button class="sec mini nao-imprimir" onclick="abrirCorrecao('${d.data}')">Corrigir</button>` : ""}</td>
       <td>${d.falta ? `<span class="aviso" style="margin:0">sem batida</span>` : ""}${d.marcas.map(m => `
         <span class="badge ${rh && m.suspeito ? "suspeito" : ""}" title="${escapar(m.verificacao || "")}">${m.hora}${m.diaSeguinte ? " (+1)" : ""} ${ROTULO[m.tipo]}${m.origem === "offline" ? (rh && m.suspeito ? " ⚠ offline" : " (offline)") : ""}
           ${rh ? `<a href="#" class="nao-imprimir" onclick="event.preventDefault();excluirMarcacao('${m.id}')">×</a>` : ""}

@@ -1,21 +1,35 @@
-// Service worker do RHCONTROL v1.014: guarda o app no aparelho para abrir sem internet.
+// Service worker do RHCONTROL v1.017: guarda o app no aparelho para abrir sem internet.
 // As chamadas ao servidor (Apps Script) não passam pelo cache: os registros sem sinal
 // ficam na fila do próprio app e são enviados quando a internet volta.
-const CACHE = "rhcontrol-v1.014";
+const CACHE = "rhcontrol-v1.017";
 const ARQUIVOS = ["./", "./index.html", "./jsQR.js", "./manifest.json", "./icon-192.png", "./icon-512.png"]; // [v1.007] jsQR local
 const EXTERNOS = [
   "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" // só o RH usa (gerar QR)
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => Promise.all(
-    [...ARQUIVOS, ...EXTERNOS].map(u => c.add(new Request(u, { cache: "reload" })).catch(() => {})) // [v1.012] busca a versão nova, sem cache do navegador // um arquivo que falhar não impede a instalação
-  )).then(() => self.skipWaiting()));
+  // [v1.015] sem o index.html novo a instalação é cancelada e a versão anterior continua inteira no aparelho.
+  // Antes, um sinal ruim na hora da atualização deixava o app sem nada guardado para abrir sem internet.
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    const baixar = async u => { // [v1.012] busca a versão nova, sem cache do navegador
+      const r = await fetch(new Request(u, { cache: "reload" }));
+      if (!r.ok) throw new Error("não baixou " + u);
+      await c.put(u, r);
+    };
+    await baixar("./index.html");
+    await Promise.all([...ARQUIVOS.filter(u => u !== "./index.html"), ...EXTERNOS].map(u => baixar(u).catch(async () => {
+      const antigo = await caches.match(u, { ignoreVary: true }); // aproveita a cópia que o aparelho já tinha
+      if (antigo && u !== "./") await c.put(u, antigo);
+    })));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys()
-    .then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    // [v1.016] só as cópias antigas do próprio RHCONTROL: os outros apps do mesmo endereço ficam como estão
+    .then(ks => Promise.all(ks.filter(k => k.startsWith("rhcontrol-") && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -39,7 +53,7 @@ self.addEventListener("fetch", e => {
   const daRede = fetch(req).then(resp => {
     if (resp.ok && resp.type === "basic") {
       const copia = resp.clone();
-      caches.open(CACHE).then(c => c.put(req, copia)).catch(() => {});
+      caches.open(CACHE).then(c => c.put(url.origin + url.pathname, copia)).catch(() => {}); // [v1.015] uma cópia só por arquivo, sem o "?..."
     }
     return resp;
   });
@@ -79,6 +93,7 @@ function op(db, loja, modo, fn) {
     const req = fn(tx.objectStore(loja));
     tx.oncomplete = () => ok(req ? req.result : undefined);
     tx.onerror = () => erro(tx.error);
+    tx.onabort = () => erro(tx.error || new Error("abortado")); // [v1.015]
   });
 }
 
@@ -88,14 +103,17 @@ async function enviarFila(esperas) {
   if (!sessao || !sessao.token || !sessao.api) return; // sem login guardado: envia ao abrir o app
   while (true) {
     const todos = await op(db, "fila", "readonly", st => st.getAll());
-    const fila = todos.filter(it => String(it.matricula) === String(sessao.matricula))
+    const fila = todos.filter(it => it.colabId && sessao.colabId ? it.colabId === sessao.colabId : String(it.matricula) === String(sessao.matricula)) // [v1.015]
       .sort((a, b) => a.horaAparelho - b.horaAparelho);
     if (!fila.length) return;
     const lote = fila.slice(0, LOTE_SW);
     // [v1.011] a internet costuma demorar alguns segundos para funcionar depois que o sinal volta:
     // tenta várias vezes antes de devolver o erro (aí o Chrome agenda nova tentativa)
     const j = await postarComRetentativas(sessao.api, { acao: "pontoLote", token: sessao.token, itens: lote }, esperas);
-    if (!j.ok) return; // ex.: sessão expirada: o app pede login quando for aberto
+    if (!j.ok) {
+      if (/expirada|acesso não permitido/i.test(j.erro)) return; // o app pede login quando for aberto
+      throw new Error(j.erro); // [v1.015] falha do servidor: o Chrome agenda nova tentativa
+    }
     let avancou = false;
     const recusados = [];
     for (const r of j.dados.resultados) {
@@ -123,14 +141,17 @@ async function postarComRetentativas(url, corpo, esperas) {
   let ultimoErro = null;
   for (const ms of esperas) {
     if (ms) await new Promise(r => setTimeout(r, ms));
+    const controle = new AbortController();
+    const limite = setTimeout(() => controle.abort(), 90000); // [v1.015] sinal fraco não prende o envio para sempre
     try {
       const resp = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ ...corpo, relogio: Date.now() })
+        body: JSON.stringify({ ...corpo, relogio: Date.now() }),
+        signal: controle.signal
       });
       return await resp.json();
-    } catch (e) { ultimoErro = e; }
+    } catch (e) { ultimoErro = e; } finally { clearTimeout(limite); }
   }
   throw ultimoErro || new Error("sem rede");
 }
